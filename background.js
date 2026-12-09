@@ -22,7 +22,7 @@ async function loadSettings(standardRules) {
 
 chrome.commands.onCommand.addListener(async (command) => {
   const standardRules = await loadStandardRules();
-  const { allWindows, collapseGroups, enabledRuleNames, customRules, urlComparison, rulePriorityMode, githubRepoGrouping } = await loadSettings(standardRules);
+  const { allWindows, collapseMode, enabledRuleNames, customRules, urlComparison, rulePriorityMode, githubRepoGrouping } = await loadSettings(standardRules);
   const tabs = await chrome.tabs.query(allWindows ? {} : { currentWindow: true });
 
   if (command === "remove-duplicates") {
@@ -34,7 +34,7 @@ chrome.commands.onCommand.addListener(async (command) => {
     const activeRules = buildActiveRules({ standardRules, customRules, enabledRuleNames, rulePriorityMode, githubRepoGrouping });
     const managedRules = buildManagedRules({ standardRules, customRules, githubRepoGrouping });
     await sortAllWindowsTabs(tabs, activeRules, {
-      collapseMode: collapseGroups ? "collapsed" : "expanded",
+      collapseMode,
       managedRules,
       recordUndo: true,
     });
@@ -70,7 +70,7 @@ async function runAutoGroup(windowId) {
   });
 
   await sortAndGroupTabs(tabs, windowId, activeRules, {
-    collapseMode: settings.collapseGroups ? "collapsed" : "expanded",
+    collapseMode: settings.collapseMode,
     managedRules,
   });
 }

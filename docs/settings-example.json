@@ -1,7 +1,7 @@
 {
   "version": 1,
   "allWindows": false,
-  "collapseGroups": true,
+  "collapseMode": "preserve",
   "urlComparison": "ignore-hash",
   "githubRepoGrouping": "repository",
   "rulePriorityMode": "custom-first",

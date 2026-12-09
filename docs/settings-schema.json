@@ -16,7 +16,11 @@
     },
     "collapseGroups": {
       "type": "boolean",
-      "description": "整理後にグループを折りたたむか。"
+      "description": "旧フォーマット。整理後にグループを折りたたむか。collapseMode が無い場合だけ true を collapsed、false を expanded として読み替えます。新規ファイルでは collapseMode を使ってください。"
+    },
+    "collapseMode": {
+      "enum": ["expanded", "collapsed", "preserve"],
+      "description": "整理後のグループの折りたたみ。expanded は展開、collapsed は折りたたみ、preserve は既存グループの状態を維持します。アクティブタブを含むグループは常に展開します。"
     },
     "urlComparison": {
       "enum": ["ignore-hash", "exact"],

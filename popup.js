@@ -46,7 +46,7 @@ const shortcutGroupByDomainEl = document.getElementById("shortcutGroupByDomain")
 const shortcutUngroupAllEl = document.getElementById("shortcutUngroupAll");
 const ruleListEl = document.getElementById("ruleList");
 const allWindowsEl = document.getElementById("allWindows");
-const collapseGroupsEl = document.getElementById("collapseGroups");
+const collapseModeEl = document.getElementById("collapseMode");
 const autoGroupingEl = document.getElementById("autoGrouping");
 const urlComparisonEl = document.getElementById("urlComparison");
 const githubRepoGroupingEl = document.getElementById("githubRepoGrouping");
@@ -160,7 +160,7 @@ async function loadSettings() {
   const settings = await storage.get(getDefaultSettings(STANDARD_RULES));
   const resolvedSettings = resolvePopupSettings(settings, STANDARD_RULES);
   allWindowsEl.checked = resolvedSettings.allWindows;
-  collapseGroupsEl.checked = resolvedSettings.collapseGroups;
+  collapseModeEl.value = resolvedSettings.collapseMode;
   autoGroupingEl.checked = resolvedSettings.autoGrouping;
   urlComparisonEl.value = resolvedSettings.urlComparison;
   githubRepoGroupingEl.value = resolvedSettings.githubRepoGrouping;
@@ -175,10 +175,10 @@ async function saveAllWindowsSetting() {
   await storage.set({ [STORAGE_KEYS.allWindows]: allWindowsEl.checked });
 }
 
-async function saveCollapseGroupsSetting() {
+async function saveCollapseModeSetting() {
   const storage = getStorageArea();
   if (!storage) return;
-  await storage.set({ [STORAGE_KEYS.collapseGroups]: collapseGroupsEl.checked });
+  await storage.set({ [STORAGE_KEYS.collapseMode]: collapseModeEl.value });
 }
 
 async function saveAutoGroupingSetting() {
@@ -394,7 +394,7 @@ async function forgetSettingsFile() {
 function exportSettingsFile() {
   const snapshot = createSettingsSnapshot({
     allWindows: allWindowsEl.checked,
-    collapseGroups: collapseGroupsEl.checked,
+    collapseMode: collapseModeEl.value,
     urlComparison: urlComparisonEl.value,
     githubRepoGrouping: githubRepoGroupingEl.value,
     rulePriorityMode: rulePriorityModeEl.value,
@@ -735,7 +735,7 @@ allWindowsEl.addEventListener("change", async () => {
   await updateTabCount();
 });
 
-collapseGroupsEl.addEventListener("change", saveCollapseGroupsSetting);
+collapseModeEl.addEventListener("change", saveCollapseModeSetting);
 
 autoGroupingEl.addEventListener("change", saveAutoGroupingSetting);
 
@@ -946,7 +946,7 @@ async function buildSortPlans() {
   const tabs = await getTargetTabs();
   const windowIds = [...new Set(tabs.map((tab) => tab.windowId))];
   const options = {
-    collapseMode: collapseGroupsEl.checked ? "collapsed" : "expanded",
+    collapseMode: collapseModeEl.value,
     managedRules: getManagedRules(),
   };
   const plans = [];

@@ -8,10 +8,12 @@ const SETTINGS_FILE_VERSION = 1;
 const URL_COMPARISON_MODES = ["ignore-hash", "exact"];
 const RULE_PRIORITY_MODES = ["custom-first", "standard-first"];
 const GITHUB_REPO_GROUPING_MODES = ["service", "repository"];
+const COLLAPSE_MODES = ["expanded", "collapsed", "preserve"];
 
 const SETTINGS_FILE_KEYS = [
   "version",
   "allWindows",
+  "collapseMode",
   "collapseGroups",
   "urlComparison",
   "githubRepoGrouping",
@@ -49,7 +51,7 @@ function validateStringArray(errors, path, value) {
  * 設定のスナップショットを外部設定ファイル形式に変換する。
  * @param {object} settings
  * @param {boolean} settings.allWindows
- * @param {boolean} settings.collapseGroups
+ * @param {string} settings.collapseMode
  * @param {string} settings.urlComparison
  * @param {string} [settings.githubRepoGrouping]
  * @param {string} settings.rulePriorityMode
@@ -59,7 +61,7 @@ function validateStringArray(errors, path, value) {
  */
 function createSettingsSnapshot({
   allWindows,
-  collapseGroups,
+  collapseMode,
   urlComparison,
   githubRepoGrouping,
   rulePriorityMode,
@@ -71,7 +73,7 @@ function createSettingsSnapshot({
   return {
     version: SETTINGS_FILE_VERSION,
     allWindows: Boolean(allWindows),
-    collapseGroups: Boolean(collapseGroups),
+    collapseMode: COLLAPSE_MODES.includes(collapseMode) ? collapseMode : "expanded",
     urlComparison: URL_COMPARISON_MODES.includes(urlComparison) ? urlComparison : "ignore-hash",
     githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(githubRepoGrouping) ? githubRepoGrouping : "service",
     rulePriorityMode: RULE_PRIORITY_MODES.includes(rulePriorityMode) ? rulePriorityMode : "custom-first",
@@ -228,11 +230,20 @@ function parseSettingsFile(text, { groupRules = [] } = {}) {
     }
   }
 
+  if (raw.collapseMode !== undefined) {
+    if (!COLLAPSE_MODES.includes(raw.collapseMode)) {
+      errors.push(`collapseMode: ${COLLAPSE_MODES.join(" / ")} のいずれかにしてください`);
+    } else {
+      settings[STORAGE_KEYS.collapseMode] = raw.collapseMode;
+    }
+  }
+
+  // 旧フォーマットの collapseGroups も受け付け、collapseMode に読み替える。
   if (raw.collapseGroups !== undefined) {
     if (typeof raw.collapseGroups !== "boolean") {
       pushTypeError(errors, "collapseGroups", "真偽値");
-    } else {
-      settings[STORAGE_KEYS.collapseGroups] = raw.collapseGroups;
+    } else if (raw.collapseMode === undefined) {
+      settings[STORAGE_KEYS.collapseMode] = raw.collapseGroups ? "collapsed" : "expanded";
     }
   }
 

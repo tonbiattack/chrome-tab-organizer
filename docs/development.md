@@ -35,6 +35,7 @@
 - `createSettingsSnapshot` / `serializeSettingsFile`: 現在の設定をバージョン付き JSON にする
 - `parseSettingsFile`: JSON を検証し、`chrome.storage` へ保存できる設定だけを返す。不正時は `{ ok: false, errors }` を返し、呼び出し側は保存しない
 - 未知のキー、型違い、未対応の色・正規表現・標準ルール名、重複 ID、条件のないカスタムルールを拒否する
+- `collapseMode` を enum 検証し、旧 `collapseGroups`（真偽値）は `expanded` / `collapsed` に読み替える
 - 省略されたキーは返却値に含めない（既存設定を維持する）
 
 ### `src/auto-grouping.mjs`
@@ -82,7 +83,7 @@
 - Jira タブ URL から課題キー抽出
 - Google ドキュメント URL から Doc ID 抽出
 - Jira 課題キー / Google Doc ID / URL パターンを複合条件として 1 ルールにまとめる
-- 整理後にグループを折りたたむオプション（`collapseGroups` 設定）
+- 整理後のグループの折りたたみ（`collapseMode` 設定: `expanded` / `collapsed` / `preserve`）
 - 拡張が管理するグループだけを解除する（`ungroupAllTabs`）
 - 外部設定ファイルの選択・再読み込み・連携解除・書き出し（File System Access API + IndexedDB）
 - `タブを開いたときに自動でグループ化` の設定保存（`autoGrouping`、既定 false）
@@ -118,6 +119,7 @@ npm run test:coverage
 - 整理計画（ルール優先順、手動グループの保持、ピン留め、折りたたみ、解除対象）
 - Chrome API アダプタ（移動順、ungroup 対象、グループ更新、対象ウィンドウのクエリ）
 - popup 純粋ロジック（設定復元、カスタムルールの優先順位と並び替え、Jira / Google Doc 抽出、import / export）
+- 折りたたみモードの設定解決（既定 `expanded`、不正値の丸め、旧 `collapseGroups` の読み替え）
 - Undo 純粋ロジック（スナップショット整形、履歴期限、対応付け、hash 違い、閉じたウィンドウ）
 - Undo アダプタ（記録の保存、復元、部分失敗、期限切れ）
 - ルール定義の整合性（名前の重複なし・Chrome 許可色のみ使用）
@@ -132,7 +134,7 @@ npm run test:coverage
 3. popup を開く
 4. `重複タブを削除` と `ドメインごとに整理` を確認する
 5. `全ウィンドウを対象にする` の保存を確認する
-6. `整理後にグループを折りたたむ` を ON にして整理し、グループが折りたたまれることを確認する
+6. `整理後のグループ` を `折りたたむ` にして整理し、グループが折りたたまれることを確認する。`既存の状態を維持` では、事前に折りたたんだグループが折りたたまれたままになることを確認する
 7. 標準ルールの `すべて解除` → `ドメインごとに整理` が正常に動作することを確認する（グループ化なしで並び替えのみ実行される）
 8. `グループをすべて解除` を押し、ルール名と一致するグループだけが解除され、手動グループは残ることを確認する
 9. カスタムルールの追加 / 編集 / 削除 / 有効化を確認する
@@ -171,6 +173,10 @@ npm run test:coverage
 - プレビュー集計は `summarizeGroupPlans`（純粋ロジック）を使い、UI 側で件数を再計算しない
 - 標準ルールをすべて解除した状態でも整理ボタンは正常動作する（グループ化なし・タブ並び替えのみ）
 - `sortAndGroupTabs` の第 4 引数 `{ collapseMode }` でグループの折りたたみ状態を制御できる（`expanded` / `collapsed` / `preserve`）
+- 折りたたみ設定は `collapseMode`（既定 `expanded`）として保存する。popup のセレクト、background、自動グループ化はすべてこの値を使う
+- `preserve` は同名の既存グループがある場合だけ `collapsed` を引き継ぐ。新規グループは展開で作る
+- アクティブタブを含むグループは `planGrouping` の `resolveCollapsed` が常に展開にする（折りたたみ設定より優先）
+- 旧 `collapseGroups` は `resolvePopupSettings` と `parseSettingsFile` が `collapseMode` に読み替える。`collapseMode` が指定されていればそちらを優先する
 - タイトル一致ベースのため、手動グループでもルール名と同名なら管理対象として扱われる
 - Undo 記録は `chrome.storage.session` の `undo:last` キーに保存し、TTL は `UNDO_TTL_MS`（5 分）。`chrome.storage.session` が無い環境では `chrome.storage.local` にフォールバックする
 - Undo は最後の 1 操作のみ。削除タブは `chrome.tabs.create` による URL 再生成で、入力内容は復元しない
