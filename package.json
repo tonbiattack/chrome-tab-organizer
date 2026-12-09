@@ -2,6 +2,7 @@
   "name": "chrome-tab-organizer",
   "version": "1.0.0",
   "description": "重複タブの削除とドメインごとのタブ整理を行うChrome拡張",
+  "license": "MIT",
   "type": "commonjs",
   "scripts": {
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js",
