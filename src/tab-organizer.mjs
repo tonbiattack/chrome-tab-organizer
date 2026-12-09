@@ -6,8 +6,14 @@ import {
   planDuplicateRemoval,
   planGrouping,
 } from "./tab-organizer-planner.mjs";
+import {
+  buildTabsSnapshot,
+  isUndoRecordAvailable,
+  planUndoRestore,
+} from "./tab-organizer-undo.mjs";
 
 const GROUP_RULES_PATH = "src/group-rules.json";
+const UNDO_STORAGE_KEY = "undo:last";
 
 let cachedStandardRules = null;
 
@@ -37,14 +43,191 @@ function resetStandardRulesCache() {
   cachedStandardRules = null;
 }
 
+function getUndoStorage() {
+  return chrome?.storage?.session ?? chrome?.storage?.local ?? null;
+}
+
+async function writeUndoRecord(record) {
+  const storage = getUndoStorage();
+  if (!storage) {
+    return false;
+  }
+
+  await storage.set({ [UNDO_STORAGE_KEY]: record });
+  return true;
+}
+
+/**
+ * 直前の操作スナップショットを読み出す。期限切れ・保存なしは null。
+ * @param {number} [now]
+ * @returns {Promise<object|null>}
+ */
+async function readUndoRecord(now = Date.now()) {
+  const storage = getUndoStorage();
+  if (!storage) {
+    return null;
+  }
+
+  const data = await storage.get(UNDO_STORAGE_KEY);
+  const record = data?.[UNDO_STORAGE_KEY] ?? null;
+  return isUndoRecordAvailable(record, now) ? record : null;
+}
+
+async function clearUndoRecord() {
+  const storage = getUndoStorage();
+  if (storage) {
+    await storage.remove(UNDO_STORAGE_KEY);
+  }
+}
+
+/**
+ * 操作前のタブ状態を Undo 用に保存する。
+ * @param {Array<object>} tabs
+ * @param {"dedup"|"sort"|"ungroup"} operation
+ * @param {number} [now]
+ * @returns {Promise<object|null>}
+ */
+async function captureUndoSnapshot(tabs, operation, now = Date.now()) {
+  if (!Array.isArray(tabs) || tabs.length === 0) {
+    return null;
+  }
+
+  const windowIds = new Set(tabs.map((tab) => tab.windowId));
+  const groups = await chrome.tabGroups.query({});
+  const record = buildTabsSnapshot(
+    tabs,
+    groups.filter((group) => windowIds.has(group.windowId)),
+    operation,
+    now,
+  );
+
+  return (await writeUndoRecord(record)) ? record : null;
+}
+
+/**
+ * 直前の整理・重複削除を元に戻す。
+ * 残っているタブは並び順とグループを復元し、削除済みタブは URL から開き直す。
+ * @param {{now?: number}} [options]
+ * @returns {Promise<object>}
+ */
+async function undoLastOperation(options = {}) {
+  const now = options.now ?? Date.now();
+  const record = await readUndoRecord(now);
+  if (!record) {
+    return { ok: false, reason: "unavailable" };
+  }
+
+  const currentTabs = await chrome.tabs.query({});
+  const restorePlan = planUndoRestore(record, currentTabs);
+  const errors = [];
+  let createdTabs = 0;
+
+  if (restorePlan.skippedWindows.length > 0) {
+    errors.push(
+      `閉じられたウィンドウ ${restorePlan.skippedWindows.length} 件は復元できません`,
+    );
+  }
+
+  for (const disposition of restorePlan.dispositions) {
+    if (disposition.tabId !== null) {
+      continue;
+    }
+
+    try {
+      const created = await chrome.tabs.create({
+        url: disposition.url,
+        windowId: disposition.windowId,
+        pinned: disposition.pinned,
+        active: false,
+      });
+      disposition.tabId = created.id;
+      createdTabs += 1;
+    } catch (error) {
+      errors.push(`タブを開けませんでした: ${disposition.url} (${error.message})`);
+    }
+  }
+
+  const dispositionsByWindow = new Map();
+  for (const disposition of restorePlan.dispositions) {
+    if (disposition.tabId === null) {
+      continue;
+    }
+    if (!dispositionsByWindow.has(disposition.windowId)) {
+      dispositionsByWindow.set(disposition.windowId, []);
+    }
+    dispositionsByWindow.get(disposition.windowId).push(disposition);
+  }
+
+  for (const dispositions of dispositionsByWindow.values()) {
+    dispositions.sort((a, b) => a.index - b.index);
+    for (const disposition of dispositions) {
+      try {
+        await chrome.tabs.move(disposition.tabId, { index: disposition.index });
+      } catch (error) {
+        errors.push(`タブを移動できませんでした: ${error.message}`);
+      }
+    }
+  }
+
+  if (restorePlan.ungroupTabIds.length > 0) {
+    try {
+      await chrome.tabs.ungroup(restorePlan.ungroupTabIds);
+    } catch (error) {
+      errors.push(`グループを解除できませんでした: ${error.message}`);
+    }
+  }
+
+  let restoredGroups = 0;
+  for (const group of restorePlan.groups) {
+    const tabIds = group.dispositionIndexes
+      .map((index) => restorePlan.dispositions[index].tabId)
+      .filter((tabId) => tabId !== null);
+
+    if (tabIds.length === 0) {
+      continue;
+    }
+
+    try {
+      const groupId = await chrome.tabs.group({
+        tabIds,
+        createProperties: { windowId: group.windowId },
+      });
+      await chrome.tabGroups.update(groupId, {
+        title: group.title,
+        color: group.color,
+        collapsed: group.collapsed,
+      });
+      restoredGroups += 1;
+    } catch (error) {
+      errors.push(`グループを復元できませんでした: ${group.title} (${error.message})`);
+    }
+  }
+
+  await clearUndoRecord();
+
+  return {
+    ok: true,
+    operation: record.operation,
+    restoredTabs: restorePlan.dispositions.length,
+    createdTabs,
+    restoredGroups,
+    errors,
+    partialFailure: errors.length > 0,
+  };
+}
+
 /**
  * 重複タブを削除する。
  * @param {Array<object>} tabs
- * @param {{protectPinned?: boolean, protectActive?: boolean}} [options]
+ * @param {{protectPinned?: boolean, protectActive?: boolean, recordUndo?: boolean}} [options]
  * @returns {Promise<{removed: number, kept: number}>}
  */
 async function removeDuplicateTabs(tabs, options = {}) {
   const plan = planDuplicateRemoval(tabs, options);
+  if (plan.closable.length > 0 && options.recordUndo) {
+    await captureUndoSnapshot(tabs, "dedup");
+  }
+
   if (plan.closable.length > 0) {
     await chrome.tabs.remove(plan.closable.map((tab) => tab.id));
   }
@@ -134,6 +317,37 @@ async function sortAndGroupTabs(tabs, windowId, rules, options = {}) {
 }
 
 /**
+ * 対象タブをウィンドウごとに整理する。複数ウィンドウでも Undo 用スナップショットは 1 回だけ保存する。
+ * @param {Array<object>} tabs
+ * @param {object[]} rules
+ * @param {object} [options]
+ * @returns {Promise<{groupCount: number, windowCount: number}>}
+ */
+async function sortAllWindowsTabs(tabs, rules, options = {}) {
+  const { recordUndo = false, snapshotTabs = tabs, ...sortOptions } = options;
+
+  if (recordUndo) {
+    await captureUndoSnapshot(snapshotTabs, "sort");
+  }
+
+  const tabsByWindow = new Map();
+  for (const tab of tabs) {
+    if (!tabsByWindow.has(tab.windowId)) {
+      tabsByWindow.set(tab.windowId, []);
+    }
+    tabsByWindow.get(tab.windowId).push(tab);
+  }
+
+  let groupCount = 0;
+  for (const [windowId, windowTabs] of tabsByWindow) {
+    const result = await sortAndGroupTabs(windowTabs, windowId, rules, sortOptions);
+    groupCount += result.groupCount;
+  }
+
+  return { groupCount, windowCount: tabsByWindow.size };
+}
+
+/**
  * 管理対象のタブグループをすべて解除する。
  * @param {boolean} allWindows すべてのウィンドウを対象にするか
  * @param {object[]} rules 管理対象判定に使うルール
@@ -156,16 +370,25 @@ async function ungroupAllTabs(allWindows, rules) {
     tabsByGroupId.get(tab.groupId).push(tab);
   }
 
-  const managedGroupIds = groups
-    .filter((group) => isManagedGroupTitle(group.title, tabsByGroupId.get(group.id) ?? [], rules))
-    .map((group) => group.id);
+  const managedGroupIds = new Set(
+    groups
+      .filter((group) => isManagedGroupTitle(group.title, tabsByGroupId.get(group.id) ?? [], rules))
+      .map((group) => group.id),
+  );
 
-  if (managedGroupIds.length === 0) {
+  if (managedGroupIds.size === 0) {
     return { ungroupedCount: 0 };
   }
 
-  await chrome.tabs.ungroup(managedGroupIds);
-  return { ungroupedCount: managedGroupIds.length };
+  const tabIdsToUngroup = [...tabsByGroupId.entries()]
+    .filter(([groupId]) => managedGroupIds.has(groupId))
+    .flatMap(([, groupTabs]) => groupTabs.map((tab) => tab.id));
+
+  if (tabIdsToUngroup.length > 0) {
+    await chrome.tabs.ungroup(tabIdsToUngroup);
+  }
+
+  return { ungroupedCount: managedGroupIds.size };
 }
 
 export {
@@ -175,5 +398,10 @@ export {
   buildGroupPlanForWindow,
   applyGroupPlan,
   sortAndGroupTabs,
+  sortAllWindowsTabs,
   ungroupAllTabs,
+  captureUndoSnapshot,
+  readUndoRecord,
+  clearUndoRecord,
+  undoLastOperation,
 };

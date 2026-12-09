@@ -13,6 +13,7 @@
 - Jira 課題キーや Google Doc ID を使って任意名のグループを作る
 - カスタムルールを JSON でインポート / エクスポートする
 - 拡張が管理するグループだけを解除する
+- 直前の整理・重複削除を元に戻す（5分以内）
 
 ## 動作概要
 
@@ -67,6 +68,15 @@ Google ドキュメントの使い方の例:
 3. `グループ名` に `設計資料` や `週次レポート` など任意名を入れる
 4. `カスタムルールを追加` を押す
 5. `ドメインごとに整理` を実行する
+
+### 5. 元に戻す（Undo）
+
+- `ドメインごとに整理` と `重複タブを削除` の直前状態を自動で記録します
+- 実行直後から 5 分間、popup に `直前の操作を元に戻す` ボタンが表示されます
+- 残っているタブは並び順・グループ・色・折りたたみ状態を復元します
+- 削除したタブは URL から開き直します。フォーム入力やスクロール位置などのページ状態は復元できません
+- 記録は `chrome.storage.session`（メモリ）に保存され、ブラウザを閉じると消えます
+- 対象は整理と重複削除のみです。`グループをすべて解除` は Undo の対象外です
 
 ## グループルール
 
@@ -139,12 +149,14 @@ popup では次も操作できます。
 │   ├── popup-logic.mjs
 │   ├── tab-organizer-core.mjs
 │   ├── tab-organizer-planner.mjs
+│   ├── tab-organizer-undo.mjs
 │   └── tab-organizer.mjs
 ├── tests/
 │   ├── adapter.test.mjs
 │   ├── core.test.mjs
 │   ├── planner.test.mjs
-│   └── popup-logic.test.mjs
+│   ├── popup-logic.test.mjs
+│   └── undo.test.mjs
 ├── scripts/
 │   └── generate-icons.js
 └── docs/
@@ -158,11 +170,13 @@ popup では次も操作できます。
 - `src/popup-logic.mjs`: popup で使う純粋ロジック（設定復元・カスタムルール）
 - `src/tab-organizer-core.mjs`: URL 判定・ルール照合・管理グループ判定（Chrome API 非依存）
 - `src/tab-organizer-planner.mjs`: 重複削除・整理の計画を立てる純粋ロジック（Chrome API 非依存）
+- `src/tab-organizer-undo.mjs`: Undo 用スナップショットと復元手順の純粋ロジック（Chrome API 非依存）
 - `src/tab-organizer.mjs`: planner の計画を Chrome API で実行するアダプタ（popup / background 共用）
 - `popup.js`: popup UI の初期化とボタン処理
 - `popup.html`: popup UI とカスタムルール入力フォーム
 - `tests/core.test.mjs`: URL 判定・ルール照合のユニットテスト
 - `tests/planner.test.mjs`: 重複削除・整理計画のユニットテスト
+- `tests/undo.test.mjs`: Undo スナップショット・復元計画のユニットテスト
 - `tests/adapter.test.mjs`: Chrome API アダプタのユニットテスト
 - `tests/popup-logic.test.mjs`: popup ロジックのユニットテスト
 
@@ -207,7 +221,7 @@ popup には現在のショートカット割り当てを表示します。Chrom
 - popup で追加したカスタムルール
 - カスタムルールの import/export に使う JSON ファイルの内容
 
-これらは `chrome.storage.local` に保存され、外部サーバーには送信しません。
+これらは `chrome.storage.local` に保存され、外部サーバーには送信しません。Undo 用のスナップショットだけは `chrome.storage.session` に 5 分間だけ保持し、ブラウザ終了時に破棄します。
 
 ## 制約と注意
 
@@ -215,6 +229,7 @@ popup には現在のショートカット割り当てを表示します。Chrom
 - グループ化時は、ルール名と一致する既存グループだけを解除して再構成します
 - `グループをすべて解除` は、標準ルール名またはカスタムルール名と一致するグループだけを対象にします
 - 手動で作ったグループでも、ルール名と同じタイトルを付けると管理対象として扱われます
+- Undo は整理・重複削除の直前 1 回分のみです。削除タブは URL から開き直すため、入力内容などのページ状態は復元されません
 - Jira の親子関係そのものは Jira API から自動取得していません。現時点では課題キー集合をユーザーが定義する方式です
 - Google Doc ID は URL から抽出または手入力で指定します
 - 会社管理の Chrome 環境では、未署名拡張の読み込みが制限されることがあります
