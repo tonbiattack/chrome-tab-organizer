@@ -1,11 +1,14 @@
 import {
   loadStandardRules,
   removeDuplicateTabs,
-  sortAllWindowsTabs,
+  buildGroupPlanForWindow,
+  applyGroupPlan,
+  captureUndoSnapshot,
   ungroupAllTabs,
   undoLastOperation,
   readUndoRecord,
 } from "./src/tab-organizer.mjs";
+import { summarizeGroupPlans } from "./src/tab-organizer-planner.mjs";
 import { describeUndoRecord } from "./src/tab-organizer-undo.mjs";
 import {
   STORAGE_KEYS,
@@ -39,6 +42,25 @@ const ruleListEl = document.getElementById("ruleList");
 const allWindowsEl = document.getElementById("allWindows");
 const collapseGroupsEl = document.getElementById("collapseGroups");
 const urlComparisonEl = document.getElementById("urlComparison");
+const sortPreviewEl = document.getElementById("sortPreview");
+const sortPreviewListEl = document.getElementById("sortPreviewList");
+const sortPreviewSummaryEl = document.getElementById("sortPreviewSummary");
+const btnSortConfirmEl = document.getElementById("btnSortConfirm");
+const btnSortCancelEl = document.getElementById("btnSortCancel");
+
+const GROUP_COLOR_HEX = {
+  blue: "#1a73e8",
+  cyan: "#00acc1",
+  green: "#188038",
+  grey: "#5f6368",
+  orange: "#fa903e",
+  pink: "#d01884",
+  purple: "#9334e6",
+  red: "#d93025",
+  yellow: "#f9ab00",
+};
+
+let pendingSortPlans = null;
 const customRuleListEl = document.getElementById("customRuleList");
 const customRuleFormEl = document.getElementById("customRuleForm");
 const customRuleNameEl = document.getElementById("customRuleName");
@@ -624,24 +646,101 @@ btnDedupEl.addEventListener("click", async () => {
   }
 });
 
-btnSortEl.addEventListener("click", async () => {
-  const activeRules = getActiveRules();
+function hideSortPreview() {
+  pendingSortPlans = null;
+  sortPreviewEl.hidden = true;
+  sortPreviewListEl.textContent = "";
+  sortPreviewSummaryEl.textContent = "";
+}
+
+function renderSortPreview(windowPlans) {
+  const summary = summarizeGroupPlans(windowPlans);
+  sortPreviewListEl.textContent = "";
+
+  for (const group of summary.groups) {
+    const row = document.createElement("div");
+    row.className = "sort-preview-group";
+
+    const dot = document.createElement("span");
+    dot.className = "sort-preview-dot";
+    dot.style.background = GROUP_COLOR_HEX[group.color] ?? "#9ca3af";
+
+    const name = document.createElement("span");
+    name.textContent = group.name;
+
+    const count = document.createElement("span");
+    count.className = "sort-preview-count";
+    count.textContent = `${group.tabCount} タブ`;
+
+    row.append(dot, name, count);
+    sortPreviewListEl.append(row);
+  }
+
+  const windowLabel = summary.windowCount > 1 ? `${summary.windowCount} ウィンドウ / ` : "";
+  sortPreviewSummaryEl.textContent = summary.groupCount === 0
+    ? `${windowLabel}グループは作られません（並び替えのみ・移動 ${summary.movedTabCount} 件）`
+    : `${windowLabel}${summary.groupCount} グループ / 移動 ${summary.movedTabCount} 件`;
+
+  sortPreviewEl.hidden = false;
+}
+
+async function buildSortPlans() {
   const tabs = await getTargetTabs();
+  const windowIds = [...new Set(tabs.map((tab) => tab.windowId))];
+  const options = {
+    collapseMode: collapseGroupsEl.checked ? "collapsed" : "expanded",
+    managedRules: getManagedRules(),
+  };
+  const plans = [];
+  for (const windowId of windowIds) {
+    plans.push(await buildGroupPlanForWindow(windowId, getActiveRules(), options));
+  }
+  return plans;
+}
+
+btnSortEl.addEventListener("click", async () => {
   try {
-    const collapseMode = collapseGroupsEl.checked ? "collapsed" : "expanded";
-    const { groupCount, windowCount } = await sortAllWindowsTabs(tabs, activeRules, {
-      collapseMode,
-      managedRules: getManagedRules(),
-      recordUndo: true,
-    });
-    if (windowCount > 1) {
-      showStatus(`${windowCount} ウィンドウを ${groupCount} グループに整理しました`, "success");
+    const plans = await buildSortPlans();
+    pendingSortPlans = plans;
+    renderSortPreview(plans);
+    showStatus("内容を確認して「整理を実行」を押してください", "success");
+  } catch (e) {
+    pendingSortPlans = null;
+    showStatus(`エラー: ${e.message}`, "error");
+  }
+});
+
+btnSortCancelEl.addEventListener("click", () => {
+  hideSortPreview();
+  showStatus("整理をキャンセルしました", "success");
+});
+
+btnSortConfirmEl.addEventListener("click", async () => {
+  const plans = pendingSortPlans;
+  if (!plans) {
+    return;
+  }
+
+  btnSortConfirmEl.disabled = true;
+  try {
+    await captureUndoSnapshot(plans.flatMap((windowPlan) => windowPlan.tabs), "sort");
+    let groupCount = 0;
+    for (const plan of plans) {
+      groupCount += (await applyGroupPlan(plan)).groupCount;
+    }
+
+    const summary = summarizeGroupPlans(plans);
+    if (summary.windowCount > 1) {
+      showStatus(`${summary.windowCount} ウィンドウを ${groupCount} グループに整理しました`, "success");
     } else {
       showStatus(`${groupCount} グループに整理しました`, "success");
     }
+    hideSortPreview();
+    await updateTabCount();
   } catch (e) {
     showStatus(`エラー: ${e.message}`, "error");
   } finally {
+    btnSortConfirmEl.disabled = false;
     await refreshUndoButton();
   }
 });

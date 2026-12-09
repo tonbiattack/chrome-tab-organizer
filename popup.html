@@ -432,6 +432,79 @@
       padding: 2px 4px;
       cursor: pointer;
     }
+
+    .sort-preview {
+      border: 1px solid #c7d2fe;
+      border-radius: 8px;
+      background: #f8faff;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sort-preview-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #3730a3;
+    }
+
+    .sort-preview-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    .sort-preview-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #1f2937;
+    }
+
+    .sort-preview-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+
+    .sort-preview-count {
+      margin-left: auto;
+      color: #6b7280;
+    }
+
+    .sort-preview-summary {
+      font-size: 11px;
+      color: #6b7280;
+    }
+
+    .sort-preview-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .sort-preview-actions button {
+      flex: 1;
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .sort-preview-actions .preview-confirm {
+      background: #2563eb;
+      color: #fff;
+    }
+
+    .sort-preview-actions .preview-cancel {
+      background: #e5e7eb;
+      color: #374151;
+    }
   </style>
 </head>
 <body>
@@ -475,6 +548,16 @@
       <input type="checkbox" id="collapseGroups">
       <span>整理後にグループを折りたたむ</span>
     </label>
+
+    <div class="sort-preview" id="sortPreview" hidden>
+      <div class="sort-preview-title">整理のプレビュー</div>
+      <div class="sort-preview-list" id="sortPreviewList"></div>
+      <div class="sort-preview-summary" id="sortPreviewSummary"></div>
+      <div class="sort-preview-actions">
+        <button type="button" class="preview-confirm" id="btnSortConfirm">整理を実行</button>
+        <button type="button" class="preview-cancel" id="btnSortCancel">キャンセル</button>
+      </div>
+    </div>
 
     <label class="scope-label" style="padding: 0 2px; justify-content: space-between;">
       <span>重複タブの判定</span>

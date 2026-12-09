@@ -250,8 +250,42 @@ function findExistingGroupByTitle(existingGroups, title) {
   return (existingGroups ?? []).find((group) => group.title === title);
 }
 
+/**
+ * 整理計画を UI 表示用に集計する。Chrome API は呼ばない。
+ * @param {Array<{plan: object}>} windowPlans
+ * @returns {{groups: Array<{name: string, color: string, tabCount: number}>, groupCount: number, movedTabCount: number, windowCount: number}}
+ */
+function summarizeGroupPlans(windowPlans) {
+  const groups = [];
+  let movedTabCount = 0;
+
+  for (const windowPlan of windowPlans) {
+    const plan = windowPlan?.plan;
+    if (!plan) {
+      continue;
+    }
+
+    for (const group of plan.groups ?? []) {
+      groups.push({
+        name: group.name,
+        color: group.color,
+        tabCount: group.tabIds.length,
+      });
+    }
+    movedTabCount += plan.movableTabIds.length;
+  }
+
+  return {
+    groups,
+    groupCount: groups.length,
+    movedTabCount,
+    windowCount: windowPlans.length,
+  };
+}
+
 export {
   COLLAPSE_MODES,
   planDuplicateRemoval,
   planGrouping,
+  summarizeGroupPlans,
 };

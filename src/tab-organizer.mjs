@@ -5,6 +5,7 @@ import {
 import {
   planDuplicateRemoval,
   planGrouping,
+  summarizeGroupPlans,
 } from "./tab-organizer-planner.mjs";
 import {
   buildTabsSnapshot,
@@ -397,6 +398,7 @@ export {
   removeDuplicateTabs,
   buildGroupPlanForWindow,
   applyGroupPlan,
+  summarizeGroupPlans,
   sortAndGroupTabs,
   sortAllWindowsTabs,
   ungroupAllTabs,
