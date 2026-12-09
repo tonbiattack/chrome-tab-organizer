@@ -137,11 +137,14 @@ popup では次も操作できます。
 ├── src/
 │   ├── group-rules.json
 │   ├── popup-logic.mjs
-│   ├── tab-organizer.js
-│   └── tab-organizer.browser.js
+│   ├── tab-organizer-core.mjs
+│   ├── tab-organizer-planner.mjs
+│   └── tab-organizer.mjs
 ├── tests/
-│   ├── popup-logic.test.js
-│   └── tab-organizer.test.js
+│   ├── adapter.test.mjs
+│   ├── core.test.mjs
+│   ├── planner.test.mjs
+│   └── popup-logic.test.mjs
 ├── scripts/
 │   └── generate-icons.js
 └── docs/
@@ -152,13 +155,16 @@ popup では次も操作できます。
 主要ファイル:
 
 - `src/group-rules.json`: 標準グループルールの単一定義
-- `src/popup-logic.mjs`: popup で使う純粋ロジック
-- `src/tab-organizer.js`: テスト対象の CommonJS 実装
-- `src/tab-organizer.browser.js`: popup から import するブラウザ向け ESM 実装
+- `src/popup-logic.mjs`: popup で使う純粋ロジック（設定復元・カスタムルール）
+- `src/tab-organizer-core.mjs`: URL 判定・ルール照合・管理グループ判定（Chrome API 非依存）
+- `src/tab-organizer-planner.mjs`: 重複削除・整理の計画を立てる純粋ロジック（Chrome API 非依存）
+- `src/tab-organizer.mjs`: planner の計画を Chrome API で実行するアダプタ（popup / background 共用）
 - `popup.js`: popup UI の初期化とボタン処理
 - `popup.html`: popup UI とカスタムルール入力フォーム
-- `tests/popup-logic.test.js`: popup ロジックのユニットテスト
-- `tests/tab-organizer.test.js`: コアロジックのユニットテスト
+- `tests/core.test.mjs`: URL 判定・ルール照合のユニットテスト
+- `tests/planner.test.mjs`: 重複削除・整理計画のユニットテスト
+- `tests/adapter.test.mjs`: Chrome API アダプタのユニットテスト
+- `tests/popup-logic.test.mjs`: popup ロジックのユニットテスト
 
 ## セットアップとテスト
 

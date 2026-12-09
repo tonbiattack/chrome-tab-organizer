@@ -1,15 +1,21 @@
-import { GROUP_RULES, removeDuplicateTabs, sortAndGroupTabs, ungroupAllTabs } from "./src/tab-organizer.sw.js";
 import {
-  STORAGE_KEYS,
+  loadStandardRules,
+  removeDuplicateTabs,
+  sortAndGroupTabs,
+  ungroupAllTabs,
+} from "./src/tab-organizer.mjs";
+import {
+  buildActiveRules,
+  buildManagedRules,
+} from "./src/tab-organizer-core.mjs";
+import {
   getDefaultSettings,
   resolvePopupSettings,
-  getActiveRules,
-  getManagedRules,
 } from "./src/popup-logic.mjs";
 
-async function loadSettings() {
-  const settings = await chrome.storage.local.get(getDefaultSettings(GROUP_RULES));
-  return resolvePopupSettings(settings, GROUP_RULES);
+async function loadSettings(standardRules) {
+  const settings = await chrome.storage.local.get(getDefaultSettings(standardRules));
+  return resolvePopupSettings(settings, standardRules);
 }
 
 function groupTabsByWindow(tabs) {
@@ -22,19 +28,24 @@ function groupTabsByWindow(tabs) {
 }
 
 chrome.commands.onCommand.addListener(async (command) => {
-  const { allWindows, collapseGroups, enabledRuleNames, customRules } = await loadSettings();
+  const standardRules = await loadStandardRules();
+  const { allWindows, collapseGroups, enabledRuleNames, customRules } = await loadSettings(standardRules);
   const tabs = await chrome.tabs.query(allWindows ? {} : { currentWindow: true });
 
   if (command === "remove-duplicates") {
-    await removeDuplicateTabs(tabs);
+    await removeDuplicateTabs(tabs, { protectPinned: false, protectActive: false });
   } else if (command === "group-by-domain") {
-    const activeRules = getActiveRules(GROUP_RULES, enabledRuleNames, customRules);
+    const activeRules = buildActiveRules({ standardRules, customRules, enabledRuleNames });
+    const managedRules = buildManagedRules({ standardRules, customRules });
     const windowsMap = groupTabsByWindow(tabs);
     for (const [windowId, windowTabs] of windowsMap) {
-      await sortAndGroupTabs(windowTabs, windowId, activeRules, { collapsed: collapseGroups });
+      await sortAndGroupTabs(windowTabs, windowId, activeRules, {
+        collapseMode: collapseGroups ? "collapsed" : "expanded",
+        managedRules,
+      });
     }
   } else if (command === "ungroup-all-managed") {
-    const managedRules = getManagedRules(GROUP_RULES, customRules);
+    const managedRules = buildManagedRules({ standardRules, customRules });
     await ungroupAllTabs(allWindows, managedRules);
   }
 });

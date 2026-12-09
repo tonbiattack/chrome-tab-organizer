@@ -11,17 +11,29 @@
 
 ## 実装の分割
 
-### `src/tab-organizer.js`
+処理は「純粋ロジック」と「Chrome API アダプタ」に分けています。popup も background も同じアダプタを使うため、実装の重複はありません。
 
-- CommonJS 形式
-- Jest テストから `require()` して使います
-- 重複削除とグループ化のコアロジックを持ちます
+### `src/tab-organizer-core.mjs`
 
-### `src/tab-organizer.browser.js`
+- Chrome API に依存しない純粋ロジック
+- URL の正規化・対象判定（`normalizeUrl` / `isSupportedUrl`）
+- 標準ルール / カスタムルールのコンパイルと優先順位付け（`compileStandardRules` / `buildActiveRules`）
+- URL とルールの照合（`matchRule`）と管理対象グループの判定（`isManagedGroupTitle`）
+- GitHub のリポジトリ判定（`parseGitHubRepository`）
 
-- ESM 形式
-- `popup.js` から `import` して使います
-- popup でそのまま読み込めるよう、ブラウザ向けに分けています
+### `src/tab-organizer-planner.mjs`
+
+- Chrome API に依存しない計画立案ロジック
+- `planDuplicateRemoval`: 閉じてよい重複タブと残すタブを決める
+- `planGrouping`: 移動順・作成するグループ・解除するグループ・折りたたみ状態を決める
+- Chrome API は呼ばないため、テストでは配列を渡すだけで検証できます
+
+### `src/tab-organizer.mjs`
+
+- planner の計画を Chrome API で実行するアダプタ
+- `loadStandardRules`: `src/group-rules.json` を読み込んで RegExp 付きルールにする（キャッシュあり）
+- `removeDuplicateTabs` / `sortAndGroupTabs` / `ungroupAllTabs`
+- `buildGroupPlanForWindow` / `applyGroupPlan`: 計画の作成と適用を分離（プレビュー用）
 
 ### `popup.js`
 
@@ -40,6 +52,11 @@
 - 整理後にグループを折りたたむオプション（`collapseGroups` 設定）
 - 拡張が管理するグループだけを解除する（`ungroupAllTabs`）
 
+### `background.js`
+
+- `chrome.commands` のショートカット実行
+- popup と同じ設定（`chrome.storage.local`）とアダプタを使う
+
 ## テスト
 
 通常:
@@ -54,13 +71,15 @@ npm test
 npm run test:coverage
 ```
 
+テストは `tests/**/*.test.mjs`（ESM）です。`package.json` の `jest.testMatch` で対象を限定しています。
+
 既存テストでは次を確認しています。
 
-- URL 正規化
+- URL 正規化と対象外 URL の判定
 - サービス判定（Confluence / Jira / GitHub / Slack / Notion / Gemini / Google / ChatGPT / Qiita / Zenn / Amazon / YouTube）
-- 重複タブ削除
-- タブ並び替えとグループ化
-- グループの一括解除（`ungroupAllTabs`）
+- 重複タブの計画（ハッシュ違い、`chrome://`、ピン留め・アクティブタブの保護）
+- 整理計画（ルール優先順、手動グループの保持、ピン留め、折りたたみ、解除対象）
+- Chrome API アダプタ（移動順、ungroup 対象、グループ更新、対象ウィンドウのクエリ）
 - popup 純粋ロジック（設定復元、カスタムルール優先順位、Jira / Google Doc 抽出、import / export）
 - ルール定義の整合性（名前の重複なし・Chrome 許可色のみ使用）
 
@@ -79,7 +98,7 @@ npm run test:coverage
 
 ## 変更時の注意点
 
-- 標準ルール定義は `src/group-rules.json` を単一ソースとし、CommonJS 版と ESM 版でそこから `RegExp` を組み立てる
+- 標準ルール定義は `src/group-rules.json` を単一ソースとし、`loadStandardRules` が RegExp を組み立てる
 - popup で `import` を使うファイルは `type="module"` で読み込む必要がある
 - `chrome://` と `chrome-extension://` は Chrome API 操作の対象外として扱っている
 - グループ化処理では、ルール名と一致するタイトルの既存グループだけを解除して再作成する。手動で作ったグループ（タイトルがルール名と一致しないもの）には触れない
@@ -89,7 +108,7 @@ npm run test:coverage
 - カスタム URL パターンは保存時と読込時の両方で正規表現として検証している
 - カスタムルールの import / export は JSON 形式で行い、対象はカスタムルールのみ
 - 標準ルールをすべて解除した状態でも整理ボタンは正常動作する（グループ化なし・タブ並び替えのみ）
-- `sortAndGroupTabs` の第 4 引数 `{ collapsed }` でグループの折りたたみ状態を制御できる
+- `sortAndGroupTabs` の第 4 引数 `{ collapseMode }` でグループの折りたたみ状態を制御できる（`expanded` / `collapsed` / `preserve`）
 - タイトル一致ベースのため、手動グループでもルール名と同名なら管理対象として扱われる
 
 ## 改善余地

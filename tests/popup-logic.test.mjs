@@ -1,12 +1,13 @@
-const { matchGroup, ungroupAllTabs, GROUP_RULES } = require("../src/tab-organizer");
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { compileStandardRules, matchRule } from "../src/tab-organizer-core.mjs";
+import * as popupLogic from "../src/popup-logic.mjs";
+
+const rawRules = JSON.parse(readFileSync(resolve(process.cwd(), "src/group-rules.json"), "utf8"));
+const STANDARD_RULES = compileStandardRules(rawRules);
 
 describe("popup logic", () => {
-  let popupLogic;
-
-  beforeAll(async () => {
-    popupLogic = await import("../src/popup-logic.mjs");
-  });
-
   describe("resolvePopupSettings", () => {
     test("保存済み設定を復元し、不正な標準ルール名は除外する", () => {
       const settings = {
@@ -26,7 +27,7 @@ describe("popup logic", () => {
         ],
       };
 
-      const resolved = popupLogic.resolvePopupSettings(settings, GROUP_RULES);
+      const resolved = popupLogic.resolvePopupSettings(settings, STANDARD_RULES);
 
       expect(resolved.allWindows).toBe(true);
       expect(resolved.collapseGroups).toBe(true);
@@ -58,7 +59,7 @@ describe("popup logic", () => {
             issueKeys: ["PROJ-101"],
           },
         ],
-      }, GROUP_RULES);
+      }, STANDARD_RULES);
 
       expect(resolved.customRules).toEqual([
         {
@@ -78,9 +79,9 @@ describe("popup logic", () => {
         allWindows: false,
         collapseGroups: false,
         customRules: [],
-      }, GROUP_RULES);
+      }, STANDARD_RULES);
 
-      expect([...resolved.enabledRuleNames]).toEqual(GROUP_RULES.map((rule) => rule.name));
+      expect([...resolved.enabledRuleNames]).toEqual(STANDARD_RULES.map((rule) => rule.name));
     });
   });
 
@@ -97,10 +98,10 @@ describe("popup logic", () => {
           patterns: [],
         },
       ];
-      const enabledRuleNames = new Set(GROUP_RULES.map((rule) => rule.name));
+      const enabledRuleNames = new Set(STANDARD_RULES.map((rule) => rule.name));
 
-      const activeRules = popupLogic.getActiveRules(GROUP_RULES, enabledRuleNames, customRules);
-      const matchedRule = matchGroup("https://company.atlassian.net/browse/PROJ-101", activeRules);
+      const activeRules = popupLogic.getActiveRules(STANDARD_RULES, enabledRuleNames, customRules);
+      const matchedRule = matchRule("https://company.atlassian.net/browse/PROJ-101", activeRules);
 
       expect(activeRules[0].name).toBe("親課題A");
       expect(matchedRule.name).toBe("親課題A");
@@ -299,52 +300,6 @@ describe("popup logic", () => {
         "group-by-domain": "Ctrl+Shift+G",
         "ungroup-all-managed": "Ctrl+Shift+U",
       });
-    });
-  });
-
-  describe("ungroupAllTabs", () => {
-    beforeEach(() => {
-      global.chrome = {
-        windows: {
-          WINDOW_ID_CURRENT: -2,
-        },
-        tabs: {
-          query: jest.fn(async () => [
-            { id: 1, groupId: 10 },
-            { id: 2, groupId: 20 },
-            { id: 3, groupId: 30 },
-          ]),
-          ungroup: jest.fn(async () => {}),
-        },
-        tabGroups: {
-          query: jest.fn(async () => [
-            { id: 10, title: "親課題A", windowId: 1 },
-            { id: 20, title: "GitHub", windowId: 1 },
-            { id: 30, title: "作業中", windowId: 1 },
-          ]),
-        },
-      };
-    });
-
-    test("標準ルールとカスタムルールに一致する管理対象だけを解除する", async () => {
-      const managedRules = popupLogic.getManagedRules(GROUP_RULES, [
-        {
-          id: "rule-1",
-          name: "親課題A",
-          color: "red",
-          enabled: true,
-          issueKeys: ["PROJ-101"],
-          docIds: [],
-          patterns: [],
-        },
-      ]);
-
-      const { ungrouped } = await ungroupAllTabs(false, managedRules);
-
-      expect(ungrouped).toBe(2);
-      expect(global.chrome.tabs.ungroup).toHaveBeenCalledTimes(2);
-      expect(global.chrome.tabs.ungroup).toHaveBeenNthCalledWith(1, [1]);
-      expect(global.chrome.tabs.ungroup).toHaveBeenNthCalledWith(2, [2]);
     });
   });
 });
