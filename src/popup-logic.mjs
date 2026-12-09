@@ -1,6 +1,7 @@
 const STORAGE_KEYS = {
   allWindows: "allWindows",
   collapseGroups: "collapseGroups",
+  autoGrouping: "autoGrouping",
   urlComparison: "urlComparison",
   rulePriorityMode: "rulePriorityMode",
   enabledRules: "enabledRules",
@@ -22,6 +23,7 @@ function getDefaultSettings(groupRules) {
   return {
     [STORAGE_KEYS.allWindows]: false,
     [STORAGE_KEYS.collapseGroups]: false,
+    [STORAGE_KEYS.autoGrouping]: false,
     [STORAGE_KEYS.urlComparison]: "ignore-hash",
     [STORAGE_KEYS.rulePriorityMode]: "custom-first",
     [STORAGE_KEYS.enabledRules]: groupRules.map((rule) => rule.name),
@@ -42,6 +44,7 @@ function resolvePopupSettings(settings, groupRules) {
   return {
     allWindows: Boolean(settings[STORAGE_KEYS.allWindows]),
     collapseGroups: Boolean(settings[STORAGE_KEYS.collapseGroups]),
+    autoGrouping: Boolean(settings[STORAGE_KEYS.autoGrouping]),
     urlComparison: URL_COMPARISON_MODES.includes(settings[STORAGE_KEYS.urlComparison])
       ? settings[STORAGE_KEYS.urlComparison]
       : "ignore-hash",

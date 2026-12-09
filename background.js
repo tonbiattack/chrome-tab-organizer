@@ -2,8 +2,10 @@ import {
   loadStandardRules,
   removeDuplicateTabs,
   sortAllWindowsTabs,
+  sortAndGroupTabs,
   ungroupAllTabs,
 } from "./src/tab-organizer.mjs";
+import { createAutoGroupController } from "./src/auto-grouping.mjs";
 import {
   buildActiveRules,
   buildManagedRules,
@@ -40,4 +42,54 @@ chrome.commands.onCommand.addListener(async (command) => {
     const managedRules = buildManagedRules({ standardRules, customRules });
     await ungroupAllTabs(allWindows, managedRules);
   }
+});
+
+async function runAutoGroup(windowId) {
+  const standardRules = await loadStandardRules();
+  const settings = await loadSettings(standardRules);
+  if (!settings.autoGrouping) {
+    return;
+  }
+
+  const tabs = await chrome.tabs.query({ windowId });
+  if (tabs.length < 2) {
+    return;
+  }
+
+  const activeRules = buildActiveRules({
+    standardRules,
+    customRules: settings.customRules,
+    enabledRuleNames: settings.enabledRuleNames,
+    rulePriorityMode: settings.rulePriorityMode,
+  });
+  const managedRules = buildManagedRules({
+    standardRules,
+    customRules: settings.customRules,
+  });
+
+  await sortAndGroupTabs(tabs, windowId, activeRules, {
+    collapseMode: settings.collapseGroups ? "collapsed" : "expanded",
+    managedRules,
+  });
+}
+
+const autoGroupController = createAutoGroupController({ run: runAutoGroup });
+
+chrome.tabs.onCreated.addListener((tab) => {
+  if (typeof tab?.windowId === "number") {
+    autoGroupController.schedule(tab.windowId);
+  }
+});
+
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+  if (!changeInfo.url && changeInfo.status !== "complete") {
+    return;
+  }
+  if (typeof tab?.windowId === "number") {
+    autoGroupController.schedule(tab.windowId);
+  }
+});
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  autoGroupController.cancel(windowId);
 });
