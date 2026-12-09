@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { compileStandardRules } from "../src/tab-organizer-core.mjs";
-import { planDuplicateRemoval, planGrouping } from "../src/tab-organizer-planner.mjs";
+import { planDuplicateRemoval, planGrouping, summarizeGroupPlans } from "../src/tab-organizer-planner.mjs";
 
 const rawRules = JSON.parse(readFileSync(resolve(process.cwd(), "src/group-rules.json"), "utf8"));
 const STANDARD_RULES = compileStandardRules(rawRules);
@@ -209,5 +209,48 @@ describe("planGrouping", () => {
     ];
     const plan = planGrouping(tabs, [], STANDARD_RULES);
     expect(plan.groups[0].tabIds).toEqual([5, 4]);
+  });
+});
+
+describe("summarizeGroupPlans", () => {
+  test("ウィンドウ計画をグループ名・色・タブ数・移動件数に集計する", () => {
+    const summary = summarizeGroupPlans([
+      {
+        plan: {
+          movableTabIds: [1, 2, 3],
+          groups: [
+            { name: "GitHub", color: "blue", tabIds: [1, 2] },
+            { name: "Jira", color: "purple", tabIds: [3] },
+          ],
+        },
+      },
+      {
+        plan: {
+          movableTabIds: [4],
+          groups: [
+            { name: "Slack", color: "green", tabIds: [4] },
+          ],
+        },
+      },
+    ]);
+
+    expect(summary.groups).toEqual([
+      { name: "GitHub", color: "blue", tabCount: 2 },
+      { name: "Jira", color: "purple", tabCount: 1 },
+      { name: "Slack", color: "green", tabCount: 1 },
+    ]);
+    expect(summary.groupCount).toBe(3);
+    expect(summary.movedTabCount).toBe(4);
+    expect(summary.windowCount).toBe(2);
+  });
+
+  test("グループが無い計画でも移動件数を返す", () => {
+    const summary = summarizeGroupPlans([
+      { plan: { movableTabIds: [1, 2], groups: [] } },
+    ]);
+
+    expect(summary.groups).toEqual([]);
+    expect(summary.groupCount).toBe(0);
+    expect(summary.movedTabCount).toBe(2);
   });
 });
