@@ -65,7 +65,37 @@ describe("planDuplicateRemoval", () => {
     ]);
 
     expect(plan.closable.map((tab) => tab.id)).toEqual([1]);
+    expect(plan.duplicateGroups[0].keeperId).toBe(3);
+  });
+
+  test("アクティブタブはピン留めタブより優先して残す", () => {
+    const plan = planDuplicateRemoval([
+      { id: 1, url: "https://example.com/", index: 0, pinned: true },
+      { id: 2, url: "https://example.com/", index: 1, active: true },
+      { id: 3, url: "https://example.com/", index: 2 },
+    ]);
+
+    expect(plan.closable.map((tab) => tab.id)).toEqual([3]);
     expect(plan.duplicateGroups[0].keeperId).toBe(2);
+  });
+
+  test("urlComparison が exact の場合はハッシュ違いを別URLとして扱う", () => {
+    const tabs = [
+      { id: 1, url: "https://example.com/page#section1", index: 0 },
+      { id: 2, url: "https://example.com/page#section2", index: 1 },
+    ];
+
+    expect(planDuplicateRemoval(tabs).closable.map((tab) => tab.id)).toEqual([2]);
+    expect(planDuplicateRemoval(tabs, { urlComparison: "exact" }).closable).toEqual([]);
+  });
+
+  test("urlComparison の不明な値は ignore-hash として扱う", () => {
+    const plan = planDuplicateRemoval([
+      { id: 1, url: "https://example.com/page#section1", index: 0 },
+      { id: 2, url: "https://example.com/page#section2", index: 1 },
+    ], { urlComparison: "unknown" });
+
+    expect(plan.closable.map((tab) => tab.id)).toEqual([2]);
   });
 
   test("protectPinned/protectActive を無効にすると従来どおり削除する", () => {

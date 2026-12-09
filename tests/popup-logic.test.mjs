@@ -83,6 +83,17 @@ describe("popup logic", () => {
 
       expect([...resolved.enabledRuleNames]).toEqual(STANDARD_RULES.map((rule) => rule.name));
     });
+
+    test("urlComparison の既定値は ignore-hash", () => {
+      const resolved = popupLogic.resolvePopupSettings({}, STANDARD_RULES);
+      expect(resolved.urlComparison).toBe("ignore-hash");
+      expect(popupLogic.getDefaultSettings(STANDARD_RULES).urlComparison).toBe("ignore-hash");
+    });
+
+    test("urlComparison は exact のみ許可し、不正値は ignore-hash に戻す", () => {
+      expect(popupLogic.resolvePopupSettings({ urlComparison: "exact" }, STANDARD_RULES).urlComparison).toBe("exact");
+      expect(popupLogic.resolvePopupSettings({ urlComparison: "invalid" }, STANDARD_RULES).urlComparison).toBe("ignore-hash");
+    });
   });
 
   describe("getActiveRules", () => {

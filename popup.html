@@ -422,6 +422,16 @@
       height: 14px;
       cursor: pointer;
     }
+
+    .scope-label select {
+      border: 1px solid #c7d2fe;
+      border-radius: 6px;
+      background: #fff;
+      color: #3730a3;
+      font-size: 12px;
+      padding: 2px 4px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -464,6 +474,14 @@
     <label class="scope-label" style="padding: 0 2px;">
       <input type="checkbox" id="collapseGroups">
       <span>整理後にグループを折りたたむ</span>
+    </label>
+
+    <label class="scope-label" style="padding: 0 2px; justify-content: space-between;">
+      <span>重複タブの判定</span>
+      <select id="urlComparison">
+        <option value="ignore-hash">#以降を無視</option>
+        <option value="exact">#以降も区別</option>
+      </select>
     </label>
 
     <button class="btn btn-danger" id="btnUngroupAll">

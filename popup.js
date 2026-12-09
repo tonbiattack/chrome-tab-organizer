@@ -38,6 +38,7 @@ const shortcutUngroupAllEl = document.getElementById("shortcutUngroupAll");
 const ruleListEl = document.getElementById("ruleList");
 const allWindowsEl = document.getElementById("allWindows");
 const collapseGroupsEl = document.getElementById("collapseGroups");
+const urlComparisonEl = document.getElementById("urlComparison");
 const customRuleListEl = document.getElementById("customRuleList");
 const customRuleFormEl = document.getElementById("customRuleForm");
 const customRuleNameEl = document.getElementById("customRuleName");
@@ -118,6 +119,7 @@ async function loadSettings() {
   const resolvedSettings = resolvePopupSettings(settings, STANDARD_RULES);
   allWindowsEl.checked = resolvedSettings.allWindows;
   collapseGroupsEl.checked = resolvedSettings.collapseGroups;
+  urlComparisonEl.value = resolvedSettings.urlComparison;
   enabledRuleNames = resolvedSettings.enabledRuleNames;
   customRules = resolvedSettings.customRules;
 }
@@ -132,6 +134,12 @@ async function saveCollapseGroupsSetting() {
   const storage = getStorageArea();
   if (!storage) return;
   await storage.set({ [STORAGE_KEYS.collapseGroups]: collapseGroupsEl.checked });
+}
+
+async function saveUrlComparisonSetting() {
+  const storage = getStorageArea();
+  if (!storage) return;
+  await storage.set({ [STORAGE_KEYS.urlComparison]: urlComparisonEl.value });
 }
 
 async function saveEnabledRules() {
@@ -463,6 +471,8 @@ allWindowsEl.addEventListener("change", async () => {
 
 collapseGroupsEl.addEventListener("change", saveCollapseGroupsSetting);
 
+urlComparisonEl.addEventListener("change", saveUrlComparisonSetting);
+
 btnUngroupAllEl.addEventListener("click", async () => {
   try {
     const { ungroupedCount } = await ungroupAllTabs(allWindowsEl.checked, getManagedRules());
@@ -598,8 +608,7 @@ btnDedupEl.addEventListener("click", async () => {
   const tabs = await getTargetTabs();
   try {
     const { removed } = await removeDuplicateTabs(tabs, {
-      protectPinned: false,
-      protectActive: false,
+      urlComparison: urlComparisonEl.value,
       recordUndo: true,
     });
     if (removed === 0) {
