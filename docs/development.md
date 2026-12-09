@@ -114,7 +114,7 @@ npm run test:coverage
 既存テストでは次を確認しています。
 
 - URL 正規化と対象外 URL の判定
-- サービス判定（Confluence / Jira / GitHub / Slack / Notion / Gemini / Google / ChatGPT / Qiita / Zenn / Amazon / YouTube）
+- サービス判定（Confluence / Jira / GitHub / Slack / Notion / Gemini / Google / ChatGPT / Claude / Perplexity / DeepSeek / Muse / Gmail / Calendar / Google Maps / YouTube / Amazon / Spotify / Netflix / Discord / Figma / X / Cloudflare / Qiita / Zenn / note / Hatena / Stack Overflow）
 - 重複タブの計画（ハッシュ違い、`chrome://`、ピン留め・アクティブタブの保護）
 - 整理計画（ルール優先順、手動グループの保持、ピン留め、折りたたみ、解除対象）
 - Chrome API アダプタ（移動順、ungroup 対象、グループ更新、対象ウィンドウのクエリ）
@@ -149,6 +149,7 @@ npm run test:coverage
 18. 自動グループ化を ON にしたまま複数のタブを連続で開き、グループ操作がループしないこと（デバウンスと実行直後の抑制）を確認する
 19. `GitHub のグループ化` を `リポジトリ単位` にして GitHub の Issues / Pull requests / Actions を開き、`owner/repo` 名のグループにまとまることを確認する。`サービス単位` に戻すと `GitHub` 1 グループに戻ることも確認する
 20. 同じリポジトリ名を持つ別 owner のタブを開き、別グループになることを確認する。プロフィールや Explore などは `GitHub` グループのままであることも確認する
+21. 複数ウィンドウを開いた状態で `全ウィンドウを対象にする` を OFF のまま `すべてのウィンドウを整理` を押し、プレビューに全ウィンドウ分のグループが表示され、`整理を実行` で各ウィンドウが個別に整理されることを確認する
 
 ## 変更時の注意点
 

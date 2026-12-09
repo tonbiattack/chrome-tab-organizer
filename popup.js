@@ -39,6 +39,7 @@ const statusEl = document.getElementById("status");
 const tabCountEl = document.getElementById("tabCount");
 const btnDedupEl = document.getElementById("btnDedup");
 const btnSortEl = document.getElementById("btnSort");
+const btnSortAllWindowsEl = document.getElementById("btnSortAllWindows");
 const btnUngroupAllEl = document.getElementById("btnUngroupAll");
 const btnUndoEl = document.getElementById("btnUndo");
 const shortcutRemoveDuplicatesEl = document.getElementById("shortcutRemoveDuplicates");
@@ -52,6 +53,7 @@ const urlComparisonEl = document.getElementById("urlComparison");
 const githubRepoGroupingEl = document.getElementById("githubRepoGrouping");
 const rulePriorityModeEl = document.getElementById("rulePriorityMode");
 const sortPreviewEl = document.getElementById("sortPreview");
+const sortPreviewTitleEl = document.getElementById("sortPreviewTitle");
 const sortPreviewListEl = document.getElementById("sortPreviewList");
 const sortPreviewSummaryEl = document.getElementById("sortPreviewSummary");
 const btnSortConfirmEl = document.getElementById("btnSortConfirm");
@@ -668,8 +670,8 @@ function buildCustomRuleFromForm() {
   return { ...base, issueKeys, docIds, patterns };
 }
 
-async function getTargetTabs() {
-  return chrome.tabs.query(allWindowsEl.checked ? {} : { currentWindow: true });
+async function getTargetTabs(allWindows = allWindowsEl.checked) {
+  return chrome.tabs.query(allWindows ? {} : { currentWindow: true });
 }
 
 async function refreshUndoButton() {
@@ -942,8 +944,8 @@ function renderSortPreview(windowPlans) {
   sortPreviewEl.hidden = false;
 }
 
-async function buildSortPlans() {
-  const tabs = await getTargetTabs();
+async function buildSortPlans(allWindows = allWindowsEl.checked) {
+  const tabs = await getTargetTabs(allWindows);
   const windowIds = [...new Set(tabs.map((tab) => tab.windowId))];
   const options = {
     collapseMode: collapseModeEl.value,
@@ -956,17 +958,24 @@ async function buildSortPlans() {
   return plans;
 }
 
-btnSortEl.addEventListener("click", async () => {
+async function previewSort(allWindows) {
   try {
-    const plans = await buildSortPlans();
+    const plans = await buildSortPlans(allWindows);
     pendingSortPlans = plans;
+    sortPreviewTitleEl.textContent = allWindows
+      ? "整理のプレビュー（すべてのウィンドウ）"
+      : "整理のプレビュー";
     renderSortPreview(plans);
     showStatus("内容を確認して「整理を実行」を押してください", "success");
   } catch (e) {
     pendingSortPlans = null;
     showStatus(`エラー: ${e.message}`, "error");
   }
-});
+}
+
+btnSortEl.addEventListener("click", () => previewSort(allWindowsEl.checked));
+
+btnSortAllWindowsEl.addEventListener("click", () => previewSort(true));
 
 btnSortCancelEl.addEventListener("click", () => {
   hideSortPreview();

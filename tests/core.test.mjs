@@ -70,12 +70,33 @@ describe("matchRule", () => {
     ["https://www.youtube.com/watch?v=abc123", "YouTube"],
     ["https://youtu.be/abc123", "YouTube"],
     ["https://jira.mycompany.com/browse/TICKET-1", "Jira"],
+    ["https://muse.ai/video/abc123", "Muse"],
+    ["https://x.com/user/status/123", "X"],
+    ["https://twitter.com/user/status/123", "X"],
+    ["https://mail.google.com/mail/u/0/", "Gmail"],
+    ["https://maps.google.com/?q=tokyo", "Google Maps"],
+    ["https://claude.ai/chat/abc123", "Claude"],
+    ["https://www.perplexity.ai/search/abc", "Perplexity"],
+    ["https://chat.deepseek.com/a/chat/s/abc", "DeepSeek"],
+    ["https://open.spotify.com/track/abc", "Spotify"],
+    ["https://www.netflix.com/watch/123", "Netflix"],
+    ["https://discord.com/channels/1/2", "Discord"],
+    ["https://www.figma.com/file/abc", "Figma"],
+    ["https://dash.cloudflare.com/abc", "Cloudflare"],
+    ["https://note.com/user/n/abc", "note"],
+    ["https://b.hatena.ne.jp/entry/abc", "Hatena"],
+    ["https://stackoverflow.com/questions/1", "Stack Overflow"],
   ])("%s は %s に一致する", (url, name) => {
     expect(match(url)).toMatchObject({ name });
   });
 
   test("Google CalendarはGoogleグループに含まれない", () => {
     expect(match("https://calendar.google.com/calendar/r")).not.toMatchObject({ name: "Google" });
+  });
+
+  test("X の判定は x.com / twitter.com のホストに限定される", () => {
+    expect(match("https://matrix.com/")).toBeNull();
+    expect(match("https://example.com/x.com/path")).toBeNull();
   });
 
   test("マッチしないURLはnullを返す", () => {

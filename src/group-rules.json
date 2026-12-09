@@ -30,9 +30,29 @@
     "patterns": ["gemini\\.google\\.com"]
   },
   {
-    "name": "Calendar",
+    "name": "ChatGPT",
+    "color": "cyan",
+    "patterns": ["chatgpt\\.com", "chat\\.openai\\.com"]
+  },
+  {
+    "name": "Claude",
     "color": "orange",
-    "patterns": ["calendar\\.google\\.com"]
+    "patterns": ["claude\\.ai"]
+  },
+  {
+    "name": "Perplexity",
+    "color": "cyan",
+    "patterns": ["perplexity\\.ai"]
+  },
+  {
+    "name": "DeepSeek",
+    "color": "blue",
+    "patterns": ["chat\\.deepseek\\.com", "deepseek\\.com"]
+  },
+  {
+    "name": "Muse",
+    "color": "purple",
+    "patterns": ["^https://(?:www\\.)?muse\\.ai/"]
   },
   {
     "name": "Google",
@@ -40,9 +60,59 @@
     "patterns": ["docs\\.google\\.com", "drive\\.google\\.com"]
   },
   {
-    "name": "ChatGPT",
-    "color": "cyan",
-    "patterns": ["chatgpt\\.com", "chat\\.openai\\.com"]
+    "name": "Gmail",
+    "color": "red",
+    "patterns": ["mail\\.google\\.com"]
+  },
+  {
+    "name": "Calendar",
+    "color": "orange",
+    "patterns": ["calendar\\.google\\.com"]
+  },
+  {
+    "name": "Google Maps",
+    "color": "green",
+    "patterns": ["maps\\.google\\.com", "google\\.com/maps"]
+  },
+  {
+    "name": "YouTube",
+    "color": "red",
+    "patterns": ["youtube\\.com", "youtu\\.be"]
+  },
+  {
+    "name": "Amazon",
+    "color": "orange",
+    "patterns": ["amazon\\.co\\.jp", "amazon\\.com", "amzn\\.to"]
+  },
+  {
+    "name": "Spotify",
+    "color": "green",
+    "patterns": ["open\\.spotify\\.com"]
+  },
+  {
+    "name": "Netflix",
+    "color": "red",
+    "patterns": ["netflix\\.com"]
+  },
+  {
+    "name": "Discord",
+    "color": "purple",
+    "patterns": ["discord\\.com"]
+  },
+  {
+    "name": "Figma",
+    "color": "pink",
+    "patterns": ["figma\\.com"]
+  },
+  {
+    "name": "X",
+    "color": "grey",
+    "patterns": ["^https://(?:www\\.)?(?:x\\.com|twitter\\.com)/"]
+  },
+  {
+    "name": "Cloudflare",
+    "color": "orange",
+    "patterns": ["dash\\.cloudflare\\.com", "cloudflare\\.com"]
   },
   {
     "name": "Qiita",
@@ -55,13 +125,18 @@
     "patterns": ["zenn\\.dev"]
   },
   {
-    "name": "Amazon",
-    "color": "orange",
-    "patterns": ["amazon\\.co\\.jp", "amazon\\.com", "amzn\\.to"]
+    "name": "note",
+    "color": "grey",
+    "patterns": ["note\\.com"]
   },
   {
-    "name": "YouTube",
-    "color": "red",
-    "patterns": ["youtube\\.com", "youtu\\.be"]
+    "name": "Hatena",
+    "color": "blue",
+    "patterns": ["hatena\\.ne\\.jp", "hatenablog\\.com"]
+  },
+  {
+    "name": "Stack Overflow",
+    "color": "orange",
+    "patterns": ["stackoverflow\\.com"]
   }
 ]
