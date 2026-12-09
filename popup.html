@@ -513,8 +513,7 @@
       margin-bottom: 6px;
     }
 
-    .priority-row select {
-      border: 1px solid #c7d2fe;
+    .priority-row select {      border: 1px solid #c7d2fe;
       border-radius: 6px;
       background: #fff;
       color: #3730a3;
@@ -545,6 +544,52 @@
     .rule-move:disabled {
       opacity: 0.35;
       cursor: default;
+    }
+
+    .external-settings {
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: #f9fafb;
+    }
+
+    .external-settings-head {
+      font-size: 12px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 4px;
+    }
+
+    .external-settings-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-mini {
+      border: 1px solid #c7d2fe;
+      border-radius: 6px;
+      background: #fff;
+      color: #3730a3;
+      font-size: 12px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+
+    .btn-mini:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+
+    .file-status {
+      margin: 6px 0 0;
+      font-size: 11px;
+      color: #6b7280;
+      min-height: 14px;
+    }
+
+    .file-status.error {
+      color: #b91c1c;
     }
   </style>
 </head>
@@ -607,6 +652,18 @@
         <option value="exact">#以降も区別</option>
       </select>
     </label>
+
+    <div class="external-settings">
+      <div class="external-settings-head">外部設定ファイル</div>
+      <p class="section-desc">AI や CLI で編集した JSON を読み込みます。選択したファイルだけを読み取り、Chrome の許可なしにアクセスしません。</p>
+      <div class="external-settings-actions">
+        <button type="button" class="btn-mini" id="btnChooseSettingsFile">設定ファイルを選択</button>
+        <button type="button" class="btn-mini" id="btnReloadSettingsFile" disabled>再読み込み</button>
+        <button type="button" class="btn-mini" id="btnForgetSettingsFile" disabled>連携解除</button>
+        <button type="button" class="btn-mini" id="btnExportSettingsFile">設定を書き出す</button>
+      </div>
+      <p class="file-status" id="settingsFileStatus"></p>
+    </div>
 
     <button class="btn btn-danger" id="btnUngroupAll">
       <span class="btn-copy">

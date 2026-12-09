@@ -29,6 +29,11 @@ import {
   parseImportedCustomRules,
   resolveCommandShortcuts,
 } from "./src/popup-logic.mjs";
+import {
+  createSettingsSnapshot,
+  parseSettingsFile,
+  serializeSettingsFile,
+} from "./src/settings-file.mjs";
 
 const statusEl = document.getElementById("status");
 const tabCountEl = document.getElementById("tabCount");
@@ -49,6 +54,11 @@ const sortPreviewListEl = document.getElementById("sortPreviewList");
 const sortPreviewSummaryEl = document.getElementById("sortPreviewSummary");
 const btnSortConfirmEl = document.getElementById("btnSortConfirm");
 const btnSortCancelEl = document.getElementById("btnSortCancel");
+const btnChooseSettingsFileEl = document.getElementById("btnChooseSettingsFile");
+const btnReloadSettingsFileEl = document.getElementById("btnReloadSettingsFile");
+const btnForgetSettingsFileEl = document.getElementById("btnForgetSettingsFile");
+const btnExportSettingsFileEl = document.getElementById("btnExportSettingsFile");
+const settingsFileStatusEl = document.getElementById("settingsFileStatus");
 
 const GROUP_COLOR_HEX = {
   blue: "#1a73e8",
@@ -202,6 +212,176 @@ function downloadTextFile(filename, content, mimeType = "application/json") {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+const SETTINGS_FILE_DB = "tab-organizer-settings-file";
+const SETTINGS_FILE_STORE = "handles";
+const SETTINGS_FILE_HANDLE_KEY = "settings";
+
+let settingsFileHandle = null;
+
+function openSettingsFileDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(SETTINGS_FILE_DB, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(SETTINGS_FILE_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function runSettingsFileStore(mode, operation) {
+  const db = await openSettingsFileDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction(SETTINGS_FILE_STORE, mode);
+      const request = operation(transaction.objectStore(SETTINGS_FILE_STORE));
+      transaction.oncomplete = () => resolve(request?.result);
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function saveSettingsFileHandle(handle) {
+  await runSettingsFileStore("readwrite", (store) => store.put(handle, SETTINGS_FILE_HANDLE_KEY));
+}
+
+async function loadSettingsFileHandle() {
+  return runSettingsFileStore("readonly", (store) => store.get(SETTINGS_FILE_HANDLE_KEY));
+}
+
+async function clearSettingsFileHandle() {
+  await runSettingsFileStore("readwrite", (store) => store.delete(SETTINGS_FILE_HANDLE_KEY));
+}
+
+function setSettingsFileStatus(message, isError = false) {
+  settingsFileStatusEl.textContent = message;
+  settingsFileStatusEl.classList.toggle("error", isError);
+}
+
+async function refreshSettingsFileState() {
+  const supported = typeof window.showOpenFilePicker === "function" && typeof indexedDB !== "undefined";
+  btnChooseSettingsFileEl.disabled = !supported;
+  if (!supported) {
+    btnReloadSettingsFileEl.disabled = true;
+    btnForgetSettingsFileEl.disabled = true;
+    setSettingsFileStatus("この環境では外部設定ファイルを利用できません", true);
+    return;
+  }
+
+  try {
+    settingsFileHandle = await loadSettingsFileHandle();
+  } catch {
+    settingsFileHandle = null;
+  }
+
+  btnReloadSettingsFileEl.disabled = !settingsFileHandle;
+  btnForgetSettingsFileEl.disabled = !settingsFileHandle;
+  setSettingsFileStatus(
+    settingsFileHandle
+      ? `連携中: ${settingsFileHandle.name}`
+      : "設定ファイルは未選択です。AI や CLI で編集した JSON を選択してください",
+  );
+}
+
+async function applySettingsText(text, fileName) {
+  const result = parseSettingsFile(text, { groupRules: STANDARD_RULES });
+  if (!result.ok) {
+    setSettingsFileStatus(`読み込みを中止しました: ${result.errors.slice(0, 3).join(" / ")}`, true);
+    return false;
+  }
+
+  const storage = getStorageArea();
+  if (!storage) {
+    setSettingsFileStatus("設定保存が使えません。拡張を再読み込みしてください", true);
+    return false;
+  }
+
+  await storage.set(result.settings);
+  await loadSettings();
+  renderRules();
+  renderCustomRules();
+  await updateTabCount();
+  setSettingsFileStatus(`${fileName} の設定を反映しました`);
+  return true;
+}
+
+async function readSettingsFile(handle, { askPermission = false } = {}) {
+  try {
+    if (typeof handle.queryPermission === "function") {
+      let permission = await handle.queryPermission({ mode: "read" });
+      if (permission !== "granted" && askPermission) {
+        permission = await handle.requestPermission({ mode: "read" });
+      }
+
+      if (permission !== "granted") {
+        await clearSettingsFileHandle();
+        settingsFileHandle = null;
+        await refreshSettingsFileState();
+        setSettingsFileStatus("ファイルへのアクセスが許可されませんでした。設定ファイルを選択し直してください", true);
+        return;
+      }
+    }
+
+    const file = await handle.getFile();
+    await applySettingsText(await file.text(), file.name);
+  } catch (error) {
+    setSettingsFileStatus(`読み込みに失敗しました: ${error.message}`, true);
+  }
+}
+
+async function chooseSettingsFile() {
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      types: [{ description: "JSON", accept: { "application/json": [".json"] } }],
+      multiple: false,
+    });
+    if (!handle) {
+      return;
+    }
+
+    settingsFileHandle = handle;
+    await saveSettingsFileHandle(handle);
+    await refreshSettingsFileState();
+    await readSettingsFile(handle, { askPermission: true });
+  } catch (error) {
+    if (error.name === "AbortError") {
+      return;
+    }
+    setSettingsFileStatus(`ファイルを選択できませんでした: ${error.message}`, true);
+  }
+}
+
+async function reloadSettingsFile() {
+  if (!settingsFileHandle) {
+    await refreshSettingsFileState();
+    return;
+  }
+  await readSettingsFile(settingsFileHandle, { askPermission: true });
+}
+
+async function forgetSettingsFile() {
+  await clearSettingsFileHandle();
+  settingsFileHandle = null;
+  await refreshSettingsFileState();
+  setSettingsFileStatus("設定ファイルとの連携を解除しました");
+}
+
+function exportSettingsFile() {
+  const snapshot = createSettingsSnapshot({
+    allWindows: allWindowsEl.checked,
+    collapseGroups: collapseGroupsEl.checked,
+    urlComparison: urlComparisonEl.value,
+    rulePriorityMode: rulePriorityModeEl.value,
+    enabledRuleNames,
+    customRules,
+  });
+  downloadTextFile("tab-organizer-settings.json", serializeSettingsFile(snapshot));
+  setSettingsFileStatus("現在の設定を書き出しました");
+}
+
 
 function renderRules() {
   ruleListEl.innerHTML = "";
@@ -524,6 +704,7 @@ async function init() {
   renderRules();
   renderCustomRules();
   resetCustomRuleForm();
+  await refreshSettingsFileState();
 }
 
 allWindowsEl.addEventListener("change", async () => {
@@ -578,6 +759,14 @@ btnExportCustomRulesEl.addEventListener("click", () => {
 btnImportCustomRulesEl.addEventListener("click", () => {
   customRulesImportFileEl.click();
 });
+
+btnChooseSettingsFileEl.addEventListener("click", chooseSettingsFile);
+
+btnReloadSettingsFileEl.addEventListener("click", reloadSettingsFile);
+
+btnForgetSettingsFileEl.addEventListener("click", forgetSettingsFile);
+
+btnExportSettingsFileEl.addEventListener("click", exportSettingsFile);
 
 customRulesImportFileEl.addEventListener("change", async () => {
   const [file] = customRulesImportFileEl.files ?? [];
