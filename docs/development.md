@@ -28,12 +28,22 @@
 - `planGrouping`: 移動順・作成するグループ・解除するグループ・折りたたみ状態を決める
 - Chrome API は呼ばないため、テストでは配列を渡すだけで検証できます
 
+### `src/tab-organizer-undo.mjs`
+
+- Chrome API に依存しない Undo 用の純粋ロジック
+- `buildTabsSnapshot`: 操作前のタブ順序・グループ・色・折りたたみ状態を保存形式に変換
+- `isUndoRecordAvailable` / `describeUndoRecord`: 5 分間の履歴期限とラベル
+- `planUndoRestore`: 現在のタブとの対応付け、開き直すタブ、復元するグループ、解除するグループを決定
+
 ### `src/tab-organizer.mjs`
 
 - planner の計画を Chrome API で実行するアダプタ
 - `loadStandardRules`: `src/group-rules.json` を読み込んで RegExp 付きルールにする（キャッシュあり）
 - `removeDuplicateTabs` / `sortAndGroupTabs` / `ungroupAllTabs`
 - `buildGroupPlanForWindow` / `applyGroupPlan`: 計画の作成と適用を分離（プレビュー用）
+- `sortAllWindowsTabs`: 複数ウィンドウをまとめて整理し、Undo スナップショットを 1 回だけ保存
+- `captureUndoSnapshot` / `readUndoRecord` / `clearUndoRecord`: `chrome.storage.session` への Undo 記録
+- `undoLastOperation`: スナップショットからタブ順序・グループを復元し、削除タブは URL から開き直す
 
 ### `popup.js`
 
@@ -81,6 +91,8 @@ npm run test:coverage
 - 整理計画（ルール優先順、手動グループの保持、ピン留め、折りたたみ、解除対象）
 - Chrome API アダプタ（移動順、ungroup 対象、グループ更新、対象ウィンドウのクエリ）
 - popup 純粋ロジック（設定復元、カスタムルール優先順位、Jira / Google Doc 抽出、import / export）
+- Undo 純粋ロジック（スナップショット整形、履歴期限、対応付け、hash 違い、閉じたウィンドウ）
+- Undo アダプタ（記録の保存、復元、部分失敗、期限切れ）
 - ルール定義の整合性（名前の重複なし・Chrome 許可色のみ使用）
 
 ## Chrome での確認手順
@@ -95,6 +107,7 @@ npm run test:coverage
 8. `グループをすべて解除` を押し、ルール名と一致するグループだけが解除され、手動グループは残ることを確認する
 9. カスタムルールの追加 / 編集 / 削除 / 有効化を確認する
 10. カスタムルールのエクスポートとインポートを確認する
+11. 整理または重複削除の直後に `直前の操作を元に戻す` を押し、タブ順序・グループが戻ることを確認する
 
 ## 変更時の注意点
 
@@ -110,6 +123,10 @@ npm run test:coverage
 - 標準ルールをすべて解除した状態でも整理ボタンは正常動作する（グループ化なし・タブ並び替えのみ）
 - `sortAndGroupTabs` の第 4 引数 `{ collapseMode }` でグループの折りたたみ状態を制御できる（`expanded` / `collapsed` / `preserve`）
 - タイトル一致ベースのため、手動グループでもルール名と同名なら管理対象として扱われる
+- Undo 記録は `chrome.storage.session` の `undo:last` キーに保存し、TTL は `UNDO_TTL_MS`（5 分）。`chrome.storage.session` が無い環境では `chrome.storage.local` にフォールバックする
+- Undo は最後の 1 操作のみ。削除タブは `chrome.tabs.create` による URL 再生成で、入力内容は復元しない
+- 復元時は残存タブを URL とピン留め状態で対応付ける。SPA の hash 違いは別タブとして開き直す
+- 閉じられたウィンドウは復元せず、結果の `errors` に件数を入れて部分失敗として扱う
 
 ## 改善余地
 

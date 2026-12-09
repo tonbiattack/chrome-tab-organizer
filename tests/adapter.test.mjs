@@ -3,11 +3,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { compileStandardRules } from "../src/tab-organizer-core.mjs";
+import { buildTabsSnapshot, UNDO_TTL_MS } from "../src/tab-organizer-undo.mjs";
 import {
   loadStandardRules,
+  readUndoRecord,
   removeDuplicateTabs,
   resetStandardRulesCache,
+  sortAllWindowsTabs,
   sortAndGroupTabs,
+  undoLastOperation,
   ungroupAllTabs,
 } from "../src/tab-organizer.mjs";
 
@@ -171,7 +175,7 @@ describe("ungroupAllTabs", () => {
   test("拡張が管理するグループだけを解除する", async () => {
     const { ungroupedCount } = await ungroupAllTabs(false, STANDARD_RULES);
     expect(ungroupedCount).toBe(1);
-    expect(chrome.tabs.ungroup).toHaveBeenCalledWith([10]);
+    expect(chrome.tabs.ungroup).toHaveBeenCalledWith([1, 2]);
   });
 
   test("管理対象グループがなければ解除しない", async () => {
@@ -193,5 +197,203 @@ describe("ungroupAllTabs", () => {
     await ungroupAllTabs(false, STANDARD_RULES);
     expect(chrome.tabs.query).toHaveBeenCalledWith({ currentWindow: true });
     expect(chrome.tabGroups.query).toHaveBeenCalledWith({ windowId: -2 });
+  });
+});
+
+function createStorageMock() {
+  const data = {};
+  return {
+    data,
+    get: jest.fn(async (key) => ({ [key]: data[key] })),
+    set: jest.fn(async (values) => {
+      Object.assign(data, values);
+    }),
+    remove: jest.fn(async (key) => {
+      delete data[key];
+    }),
+  };
+}
+
+describe("sortAllWindowsTabs", () => {
+  test("複数ウィンドウを整理し、Undo スナップショットは1回だけ保存する", async () => {
+    const allTabs = [
+      { id: 1, windowId: 1, url: "https://github.com/a/b", groupId: -1, index: 0 },
+      { id: 2, windowId: 1, url: "https://example.com/", groupId: -1, index: 1 },
+      { id: 3, windowId: 2, url: "https://company.atlassian.net/browse/X", groupId: -1, index: 0 },
+    ];
+    const storage = createStorageMock();
+    global.chrome = {
+      tabs: {
+        query: jest.fn(async (query) =>
+          query.windowId === undefined
+            ? allTabs
+            : allTabs.filter((tab) => tab.windowId === query.windowId),
+        ),
+        move: jest.fn(async () => {}),
+        group: jest.fn(async () => 100),
+        ungroup: jest.fn(async () => {}),
+      },
+      tabGroups: {
+        query: jest.fn(async () => []),
+        update: jest.fn(async () => {}),
+      },
+      storage: { session: storage },
+    };
+
+    const result = await sortAllWindowsTabs(allTabs, STANDARD_RULES, { recordUndo: true });
+
+    expect(result.windowCount).toBe(2);
+    expect(result.groupCount).toBe(2);
+    expect(storage.set).toHaveBeenCalledTimes(1);
+    expect(storage.data["undo:last"]).toMatchObject({ operation: "sort", windows: [1, 2] });
+    expect(storage.data["undo:last"].tabs).toHaveLength(3);
+  });
+});
+
+describe("undo", () => {
+  function createUndoRecord() {
+    return buildTabsSnapshot(
+      [
+        { id: 1, windowId: 1, index: 0, url: "https://a.example/", pinned: false, groupId: 5 },
+        { id: 2, windowId: 1, index: 1, url: "https://b.example/", pinned: false, groupId: -1 },
+        { id: 3, windowId: 1, index: 2, url: "https://a.example/", pinned: false, groupId: 5 },
+      ],
+      [{ id: 5, windowId: 1, title: "GitHub", color: "purple", collapsed: true }],
+      "dedup",
+      1000,
+    );
+  }
+
+  function setupUndoChrome({ record, currentTabs, createImpl } = {}) {
+    const storage = createStorageMock();
+    if (record) {
+      storage.data["undo:last"] = record;
+    }
+
+    global.chrome = {
+      tabs: {
+        query: jest.fn(async () => currentTabs),
+        create: jest.fn(
+          createImpl ??
+            (async ({ url }) => ({ id: 20, url, windowId: 1, index: 2, pinned: false, groupId: -1 })),
+        ),
+        move: jest.fn(async () => {}),
+        ungroup: jest.fn(async () => {}),
+        group: jest.fn(async () => 500),
+      },
+      tabGroups: {
+        query: jest.fn(async () => []),
+        update: jest.fn(async () => {}),
+      },
+      storage: { session: storage },
+    };
+
+    return storage;
+  }
+
+  test("削除済みタブを開き直し、順序とグループを復元する", async () => {
+    const currentTabs = [
+      { id: 10, windowId: 1, index: 0, url: "https://a.example/", pinned: false, groupId: -1 },
+      { id: 11, windowId: 1, index: 1, url: "https://b.example/", pinned: false, groupId: -1 },
+      { id: 12, windowId: 1, index: 2, url: "https://x.example/", pinned: false, groupId: 99 },
+    ];
+    const storage = setupUndoChrome({ record: createUndoRecord(), currentTabs });
+
+    const result = await undoLastOperation({ now: 1000 });
+
+    expect(result).toMatchObject({
+      ok: true,
+      restoredTabs: 3,
+      createdTabs: 1,
+      restoredGroups: 1,
+      partialFailure: false,
+    });
+    expect(chrome.tabs.create).toHaveBeenCalledWith({
+      url: "https://a.example/",
+      windowId: 1,
+      pinned: false,
+      active: false,
+    });
+    expect(chrome.tabs.move.mock.calls).toEqual([
+      [10, { index: 0 }],
+      [11, { index: 1 }],
+      [20, { index: 2 }],
+    ]);
+    expect(chrome.tabs.ungroup).toHaveBeenCalledWith([12]);
+    expect(chrome.tabs.group).toHaveBeenCalledWith({
+      tabIds: [10, 20],
+      createProperties: { windowId: 1 },
+    });
+    expect(chrome.tabGroups.update).toHaveBeenCalledWith(500, {
+      title: "GitHub",
+      color: "purple",
+      collapsed: true,
+    });
+    expect(storage.remove).toHaveBeenCalledWith("undo:last");
+  });
+
+  test("タブを開き直せない場合は記録して残りを続行する", async () => {
+    const record = buildTabsSnapshot(
+      [
+        { id: 1, windowId: 1, index: 0, url: "chrome://settings/", pinned: false, groupId: -1 },
+        { id: 2, windowId: 1, index: 1, url: "https://ok.example/", pinned: false, groupId: -1 },
+      ],
+      [],
+      "dedup",
+      1000,
+    );
+    setupUndoChrome({
+      record,
+      currentTabs: [
+        { id: 99, windowId: 1, index: 0, url: "https://keep.example/", pinned: false, groupId: -1 },
+      ],
+      createImpl: async ({ url }) => {
+        if (url.startsWith("chrome://")) {
+          throw new Error("Cannot open chrome:// URL");
+        }
+        return { id: 30, url, windowId: 1, index: 1, pinned: false, groupId: -1 };
+      },
+    });
+
+    const result = await undoLastOperation({ now: 1000 });
+
+    expect(result.ok).toBe(true);
+    expect(result.partialFailure).toBe(true);
+    expect(result.createdTabs).toBe(1);
+    expect(result.errors[0]).toContain("chrome://settings/");
+  });
+
+  test("期限切れの記録は元に戻せない", async () => {
+    const record = createUndoRecord();
+    const storage = setupUndoChrome({ record, currentTabs: [] });
+    const now = 1000 + UNDO_TTL_MS + 1;
+
+    expect(await readUndoRecord(now)).toBeNull();
+    const result = await undoLastOperation({ now });
+
+    expect(result).toEqual({ ok: false, reason: "unavailable" });
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  test("重複削除時に Undo 用スナップショットを保存する", async () => {
+    const tabs = [
+      { id: 1, windowId: 1, index: 0, url: "https://a.example/", pinned: false, groupId: -1 },
+      { id: 2, windowId: 1, index: 1, url: "https://a.example/", pinned: false, groupId: -1 },
+    ];
+    const storage = createStorageMock();
+    global.chrome = {
+      tabs: { remove: jest.fn(async () => {}) },
+      tabGroups: { query: jest.fn(async () => []) },
+      storage: { session: storage },
+    };
+
+    await removeDuplicateTabs(tabs, {
+      protectPinned: false,
+      protectActive: false,
+      recordUndo: true,
+    });
+
+    expect(storage.data["undo:last"]).toMatchObject({ operation: "dedup" });
+    expect(storage.data["undo:last"].tabs).toHaveLength(2);
   });
 });

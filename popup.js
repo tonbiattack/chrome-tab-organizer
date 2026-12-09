@@ -1,4 +1,12 @@
-import { loadStandardRules, removeDuplicateTabs, sortAndGroupTabs, ungroupAllTabs } from "./src/tab-organizer.mjs";
+import {
+  loadStandardRules,
+  removeDuplicateTabs,
+  sortAllWindowsTabs,
+  ungroupAllTabs,
+  undoLastOperation,
+  readUndoRecord,
+} from "./src/tab-organizer.mjs";
+import { describeUndoRecord } from "./src/tab-organizer-undo.mjs";
 import {
   STORAGE_KEYS,
   ALLOWED_COLORS,
@@ -23,6 +31,7 @@ const tabCountEl = document.getElementById("tabCount");
 const btnDedupEl = document.getElementById("btnDedup");
 const btnSortEl = document.getElementById("btnSort");
 const btnUngroupAllEl = document.getElementById("btnUngroupAll");
+const btnUndoEl = document.getElementById("btnUndo");
 const shortcutRemoveDuplicatesEl = document.getElementById("shortcutRemoveDuplicates");
 const shortcutGroupByDomainEl = document.getElementById("shortcutGroupByDomain");
 const shortcutUngroupAllEl = document.getElementById("shortcutUngroupAll");
@@ -390,13 +399,16 @@ async function getTargetTabs() {
   return chrome.tabs.query(allWindowsEl.checked ? {} : { currentWindow: true });
 }
 
-function groupTabsByWindow(tabs) {
-  const map = new Map();
-  for (const tab of tabs) {
-    if (!map.has(tab.windowId)) map.set(tab.windowId, []);
-    map.get(tab.windowId).push(tab);
+async function refreshUndoButton() {
+  const record = await readUndoRecord();
+  const label = describeUndoRecord(record);
+  if (!label) {
+    btnUndoEl.hidden = true;
+    return;
   }
-  return map;
+
+  btnUndoEl.hidden = false;
+  btnUndoEl.querySelector(".btn-label").textContent = label;
 }
 
 async function updateTabCount() {
@@ -437,6 +449,7 @@ async function init() {
   await loadSettings();
   await updateTabCount();
   await renderCommandShortcuts();
+  await refreshUndoButton();
   renderColorPalette();
   renderRules();
   renderCustomRules();
@@ -584,7 +597,11 @@ fillGoogleDocIdsEl.addEventListener("click", async () => {
 btnDedupEl.addEventListener("click", async () => {
   const tabs = await getTargetTabs();
   try {
-    const { removed } = await removeDuplicateTabs(tabs, { protectPinned: false, protectActive: false });
+    const { removed } = await removeDuplicateTabs(tabs, {
+      protectPinned: false,
+      protectActive: false,
+      recordUndo: true,
+    });
     if (removed === 0) {
       showStatus("重複タブはありませんでした", "success");
     } else {
@@ -593,27 +610,54 @@ btnDedupEl.addEventListener("click", async () => {
     await updateTabCount();
   } catch (e) {
     showStatus(`エラー: ${e.message}`, "error");
+  } finally {
+    await refreshUndoButton();
   }
 });
 
 btnSortEl.addEventListener("click", async () => {
   const activeRules = getActiveRules();
   const tabs = await getTargetTabs();
-  const windowsMap = groupTabsByWindow(tabs);
   try {
-    let totalGroups = 0;
     const collapseMode = collapseGroupsEl.checked ? "collapsed" : "expanded";
-    for (const [windowId, windowTabs] of windowsMap) {
-      const { groupCount } = await sortAndGroupTabs(windowTabs, windowId, activeRules, { collapseMode, managedRules: getManagedRules() });
-      totalGroups += groupCount;
-    }
-    if (windowsMap.size > 1) {
-      showStatus(`${windowsMap.size} ウィンドウを ${totalGroups} グループに整理しました`, "success");
+    const { groupCount, windowCount } = await sortAllWindowsTabs(tabs, activeRules, {
+      collapseMode,
+      managedRules: getManagedRules(),
+      recordUndo: true,
+    });
+    if (windowCount > 1) {
+      showStatus(`${windowCount} ウィンドウを ${groupCount} グループに整理しました`, "success");
     } else {
-      showStatus(`${totalGroups} グループに整理しました`, "success");
+      showStatus(`${groupCount} グループに整理しました`, "success");
     }
   } catch (e) {
     showStatus(`エラー: ${e.message}`, "error");
+  } finally {
+    await refreshUndoButton();
+  }
+});
+
+btnUndoEl.addEventListener("click", async () => {
+  try {
+    const result = await undoLastOperation();
+    if (!result.ok) {
+      showStatus("元に戻せる操作がありません（履歴は5分で失効します）", "error");
+      return;
+    }
+
+    let message = `元に戻しました（タブ ${result.restoredTabs} 件 / グループ ${result.restoredGroups} 件）`;
+    if (result.createdTabs > 0) {
+      message += `。うち ${result.createdTabs} 件は URL から開き直したため入力内容は復元されません`;
+    }
+    if (result.partialFailure) {
+      message += `。一部失敗: ${result.errors[0]}`;
+    }
+    showStatus(message, result.partialFailure ? "error" : "success");
+    await updateTabCount();
+  } catch (e) {
+    showStatus(`エラー: ${e.message}`, "error");
+  } finally {
+    await refreshUndoButton();
   }
 });
 
