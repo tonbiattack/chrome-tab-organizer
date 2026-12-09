@@ -2,11 +2,13 @@ const STORAGE_KEYS = {
   allWindows: "allWindows",
   collapseGroups: "collapseGroups",
   urlComparison: "urlComparison",
+  rulePriorityMode: "rulePriorityMode",
   enabledRules: "enabledRules",
   customRules: "customRules",
 };
 
 const URL_COMPARISON_MODES = ["ignore-hash", "exact"];
+const RULE_PRIORITY_MODES = ["custom-first", "standard-first"];
 
 const ALLOWED_COLORS = ["blue", "cyan", "green", "grey", "orange", "pink", "purple", "red", "yellow"];
 const CUSTOM_RULES_EXPORT_VERSION = 1;
@@ -21,6 +23,7 @@ function getDefaultSettings(groupRules) {
     [STORAGE_KEYS.allWindows]: false,
     [STORAGE_KEYS.collapseGroups]: false,
     [STORAGE_KEYS.urlComparison]: "ignore-hash",
+    [STORAGE_KEYS.rulePriorityMode]: "custom-first",
     [STORAGE_KEYS.enabledRules]: groupRules.map((rule) => rule.name),
     [STORAGE_KEYS.customRules]: [],
   };
@@ -42,6 +45,9 @@ function resolvePopupSettings(settings, groupRules) {
     urlComparison: URL_COMPARISON_MODES.includes(settings[STORAGE_KEYS.urlComparison])
       ? settings[STORAGE_KEYS.urlComparison]
       : "ignore-hash",
+    rulePriorityMode: RULE_PRIORITY_MODES.includes(settings[STORAGE_KEYS.rulePriorityMode])
+      ? settings[STORAGE_KEYS.rulePriorityMode]
+      : "custom-first",
     enabledRuleNames: rawEnabledRules === undefined
       ? new Set(groupRules.map((rule) => rule.name))
       : enabledRuleNames,
@@ -55,11 +61,53 @@ function buildEnabledRulesForSave(enabledRuleNames, groupRules) {
     .filter((name) => enabledRuleNames.has(name));
 }
 
-function getActiveRules(groupRules, enabledRuleNames, customRules) {
-  return [
-    ...customRules.filter((rule) => rule.enabled).map(compileCustomRule),
-    ...groupRules.filter((rule) => enabledRuleNames.has(rule.name)),
-  ];
+/**
+ * カスタムルールを並び替えた新しい配列を返す。範囲外は元の順序を返す。
+ * @param {object[]} customRules
+ * @param {number} fromIndex
+ * @param {number} toIndex
+ * @returns {object[]}
+ */
+function reorderCustomRules(customRules, fromIndex, toIndex) {
+  if (
+    !Array.isArray(customRules)
+    || fromIndex === toIndex
+    || fromIndex < 0
+    || fromIndex >= customRules.length
+    || toIndex < 0
+    || toIndex >= customRules.length
+  ) {
+    return customRules;
+  }
+
+  const next = [...customRules];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+/**
+ * カスタムルールを指定方向へ 1 つ動かす。
+ * @param {object[]} customRules
+ * @param {string} ruleId
+ * @param {number} offset
+ * @returns {object[]}
+ */
+function moveCustomRule(customRules, ruleId, offset) {
+  const fromIndex = customRules.findIndex((rule) => rule.id === ruleId);
+  if (fromIndex === -1) {
+    return customRules;
+  }
+  return reorderCustomRules(customRules, fromIndex, fromIndex + offset);
+}
+
+function getActiveRules(groupRules, enabledRuleNames, customRules, rulePriorityMode = "custom-first") {
+  const customActiveRules = customRules.filter((rule) => rule.enabled).map(compileCustomRule);
+  const standardActiveRules = groupRules.filter((rule) => enabledRuleNames.has(rule.name));
+
+  return rulePriorityMode === "standard-first"
+    ? [...standardActiveRules, ...customActiveRules]
+    : [...customActiveRules, ...standardActiveRules];
 }
 
 function getManagedRules(groupRules, customRules) {
@@ -289,6 +337,8 @@ export {
   resolvePopupSettings,
   buildEnabledRulesForSave,
   getActiveRules,
+  reorderCustomRules,
+  moveCustomRule,
   getManagedRules,
   escapeRegExp,
   parseListInput,

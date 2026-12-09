@@ -505,6 +505,47 @@
       background: #e5e7eb;
       color: #374151;
     }
+
+    .priority-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .priority-row select {
+      border: 1px solid #c7d2fe;
+      border-radius: 6px;
+      background: #fff;
+      color: #3730a3;
+      font-size: 12px;
+      padding: 3px 6px;
+      cursor: pointer;
+    }
+
+    .rule-priority {
+      font-size: 11px;
+      color: #6b7280;
+      min-width: 14px;
+      text-align: right;
+    }
+
+    .rule-move {
+      border: 0;
+      background: #eef2ff;
+      color: #3730a3;
+      border-radius: 4px;
+      width: 22px;
+      height: 22px;
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .rule-move:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
   </style>
 </head>
 <body>
@@ -604,6 +645,14 @@
     <div class="group-rules">
       <h2>カスタムルール</h2>
       <p class="section-desc">Jira課題キー、Google Doc ID、URLパターンを任意に組み合わせて、ひとつのルールとしてグループ化できます。</p>
+      <div class="priority-row">
+        <label class="scope-label" for="rulePriorityMode">優先順位</label>
+        <select id="rulePriorityMode">
+          <option value="custom-first">カスタムルールを優先</option>
+          <option value="standard-first">標準ルールを優先</option>
+        </select>
+      </div>
+      <p class="section-desc">複数のルールに一致した場合は、上に表示されているルールが採用されます。カスタムルールは ↑↓ で並び替えできます。</p>
       <div class="inline-actions" style="margin-bottom: 8px;">
         <button class="btn btn-ghost" id="btnExportCustomRules" type="button">エクスポート</button>
         <button class="btn btn-ghost" id="btnImportCustomRules" type="button">インポート</button>

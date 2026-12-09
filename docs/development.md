@@ -17,7 +17,7 @@
 
 - Chrome API に依存しない純粋ロジック
 - URL の正規化・対象判定（`normalizeUrl` / `isSupportedUrl`）
-- 標準ルール / カスタムルールのコンパイルと優先順位付け（`compileStandardRules` / `buildActiveRules`）
+- 標準ルール / カスタムルールのコンパイルと優先順位付け（`compileStandardRules` / `buildActiveRules`。`rulePriorityMode` でカスタム優先 / 標準優先を切り替え）
 - URL とルールの照合（`matchRule`）と管理対象グループの判定（`isManagedGroupTitle`）
 - GitHub のリポジトリ判定（`parseGitHubRepository`）
 
@@ -55,6 +55,7 @@
 - 標準ルールの凡例表示・個別チェックボックスによる有効/無効切り替え
 - 標準ルールの一括選択 / 一括解除
 - カスタムルールの追加 / 編集 / 削除 / 有効化
+- カスタムルールの優先順位の並び替え（↑↓）と、標準ルールとの優先関係（`rulePriorityMode`）の保存
 - カスタムルールの import / export
 - Jira タブ URL から課題キー抽出
 - Google ドキュメント URL から Doc ID 抽出
@@ -90,7 +91,7 @@ npm run test:coverage
 - 重複タブの計画（ハッシュ違い、`chrome://`、ピン留め・アクティブタブの保護）
 - 整理計画（ルール優先順、手動グループの保持、ピン留め、折りたたみ、解除対象）
 - Chrome API アダプタ（移動順、ungroup 対象、グループ更新、対象ウィンドウのクエリ）
-- popup 純粋ロジック（設定復元、カスタムルール優先順位、Jira / Google Doc 抽出、import / export）
+- popup 純粋ロジック（設定復元、カスタムルールの優先順位と並び替え、Jira / Google Doc 抽出、import / export）
 - Undo 純粋ロジック（スナップショット整形、履歴期限、対応付け、hash 違い、閉じたウィンドウ）
 - Undo アダプタ（記録の保存、復元、部分失敗、期限切れ）
 - ルール定義の整合性（名前の重複なし・Chrome 許可色のみ使用）
@@ -110,6 +111,7 @@ npm run test:coverage
 11. 整理または重複削除の直後に `直前の操作を元に戻す` を押し、タブ順序・グループが戻ることを確認する
 12. ピン留めタブとアクティブタブが重複削除で残ることを確認する。`重複タブの判定` を `#以降も区別` にすると hash 違いが別タブとして残ることを確認する
 13. `ドメインごとに整理` でプレビューが表示され、`キャンセル` では変化せず、`整理を実行` でだけ整理されることを確認する
+14. カスタムルールの ↑↓ で順序を変えると、複数ルールに一致するタブのグループが変わることを確認する。`優先順位` を `標準ルールを優先` にすると標準ルールが採用されることを確認する
 
 ## 変更時の注意点
 
@@ -121,7 +123,9 @@ npm run test:coverage
 - popup で `chrome.storage` を使うため、`manifest.json` に `storage` 権限が必要
 - ショートカット表示は `chrome.commands.getAll()` を使う。未割り当てなら `manifest.json` の既定キーを表示する
 - カスタム URL パターンは保存時と読込時の両方で正規表現として検証している
-- カスタムルールの import / export は JSON 形式で行い、対象はカスタムルールのみ
+- カスタムルールの import / export は JSON 形式で行い、対象はカスタムルールのみ。配列の順序を優先順位として扱う
+- ルールの優先順位は `buildActiveRules` が `rulePriorityMode`（`custom-first` 既定 / `standard-first`）で決め、その後 `ruleOrder` があれば `applyRuleOrder` で上書きする。同一タブが複数ルールに一致した場合は先頭のルールが採用される
+- カスタムルールの並び替えは `reorderCustomRules` / `moveCustomRule`（popup 純粋ロジック）で行い、ストレージ保存後に再描画する。インポート時も配列順を維持する
 - 重複削除は既定でピン留めタブ・アクティブタブを保護し、残すタブはアクティブ → ピン留め → 先頭の順で選ぶ。`protectPinned` / `protectActive` を明示的に `false` にすると従来動作になる
 - 重複判定は `urlComparison` 設定（`ignore-hash` 既定 / `exact`）で切り替える。`exact` は hash を含む URL 完全一致で比較する
 - 手動グループ（タイトルがルール名と一致しないグループ）は整理・重複削除のどちらでも変更しない

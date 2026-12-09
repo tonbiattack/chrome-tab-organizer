@@ -18,6 +18,7 @@ import {
   buildEnabledRulesForSave,
   getActiveRules as getActiveRulesFromState,
   getManagedRules as getManagedRulesFromState,
+  moveCustomRule,
   extractJiraIssueKeys,
   mergeIssueKeys,
   extractGoogleDocIds,
@@ -42,6 +43,7 @@ const ruleListEl = document.getElementById("ruleList");
 const allWindowsEl = document.getElementById("allWindows");
 const collapseGroupsEl = document.getElementById("collapseGroups");
 const urlComparisonEl = document.getElementById("urlComparison");
+const rulePriorityModeEl = document.getElementById("rulePriorityMode");
 const sortPreviewEl = document.getElementById("sortPreview");
 const sortPreviewListEl = document.getElementById("sortPreviewList");
 const sortPreviewSummaryEl = document.getElementById("sortPreviewSummary");
@@ -116,7 +118,7 @@ function showStatus(message, type = "success") {
 }
 
 function getActiveRules() {
-  return getActiveRulesFromState(STANDARD_RULES, enabledRuleNames, customRules);
+  return getActiveRulesFromState(STANDARD_RULES, enabledRuleNames, customRules, rulePriorityModeEl.value);
 }
 
 function getManagedRules() {
@@ -142,6 +144,7 @@ async function loadSettings() {
   allWindowsEl.checked = resolvedSettings.allWindows;
   collapseGroupsEl.checked = resolvedSettings.collapseGroups;
   urlComparisonEl.value = resolvedSettings.urlComparison;
+  rulePriorityModeEl.value = resolvedSettings.rulePriorityMode;
   enabledRuleNames = resolvedSettings.enabledRuleNames;
   customRules = resolvedSettings.customRules;
 }
@@ -162,6 +165,12 @@ async function saveUrlComparisonSetting() {
   const storage = getStorageArea();
   if (!storage) return;
   await storage.set({ [STORAGE_KEYS.urlComparison]: urlComparisonEl.value });
+}
+
+async function saveRulePriorityModeSetting() {
+  const storage = getStorageArea();
+  if (!storage) return;
+  await storage.set({ [STORAGE_KEYS.rulePriorityMode]: rulePriorityModeEl.value });
 }
 
 async function saveEnabledRules() {
@@ -252,7 +261,7 @@ function renderCustomRules() {
     return;
   }
 
-  for (const rule of customRules) {
+  for (const [index, rule] of customRules.entries()) {
     const item = document.createElement("div");
     item.className = "rule-item custom-rule-item";
 
@@ -284,12 +293,41 @@ function renderCustomRules() {
 
     text.appendChild(name);
     text.appendChild(meta);
+    const priority = document.createElement("span");
+    priority.className = "rule-priority";
+    priority.textContent = String(index + 1);
+
     label.appendChild(checkbox);
+    label.appendChild(priority);
     label.appendChild(dot);
     label.appendChild(text);
 
     const actions = document.createElement("div");
     actions.className = "rule-actions";
+
+    const upButton = document.createElement("button");
+    upButton.type = "button";
+    upButton.className = "rule-move";
+    upButton.textContent = "↑";
+    upButton.title = "優先度を上げる";
+    upButton.disabled = index === 0;
+    upButton.addEventListener("click", async () => {
+      customRules = moveCustomRule(customRules, rule.id, -1);
+      await saveCustomRules();
+      renderCustomRules();
+    });
+
+    const downButton = document.createElement("button");
+    downButton.type = "button";
+    downButton.className = "rule-move";
+    downButton.textContent = "↓";
+    downButton.title = "優先度を下げる";
+    downButton.disabled = index === customRules.length - 1;
+    downButton.addEventListener("click", async () => {
+      customRules = moveCustomRule(customRules, rule.id, 1);
+      await saveCustomRules();
+      renderCustomRules();
+    });
 
     const editButton = document.createElement("button");
     editButton.type = "button";
@@ -310,6 +348,8 @@ function renderCustomRules() {
       renderCustomRules();
     });
 
+    actions.appendChild(upButton);
+    actions.appendChild(downButton);
     actions.appendChild(editButton);
     actions.appendChild(deleteButton);
     item.appendChild(label);
@@ -494,6 +534,8 @@ allWindowsEl.addEventListener("change", async () => {
 collapseGroupsEl.addEventListener("change", saveCollapseGroupsSetting);
 
 urlComparisonEl.addEventListener("change", saveUrlComparisonSetting);
+
+rulePriorityModeEl.addEventListener("change", saveRulePriorityModeSetting);
 
 btnUngroupAllEl.addEventListener("click", async () => {
   try {

@@ -344,6 +344,7 @@ function applyRuleOrder(rules, ruleOrder) {
  * @param {object[]} options.customRules
  * @param {Set<string>} options.enabledRuleNames
  * @param {string[]} [options.ruleOrder]
+ * @param {"custom-first"|"standard-first"} [options.rulePriorityMode]
  * @param {"repository"|"service"} [options.githubRepoGrouping]
  * @returns {object[]}
  */
@@ -352,12 +353,15 @@ function buildActiveRules({
   customRules = [],
   enabledRuleNames = new Set(),
   ruleOrder = [],
+  rulePriorityMode = "custom-first",
   githubRepoGrouping = "service",
 }) {
-  const rules = [
-    ...compileCustomRules(customRules.filter((rule) => rule.enabled !== false)),
-    ...withStandardIds(standardRules).filter((rule) => enabledRuleNames.has(rule.name)),
-  ];
+  const activeCustomRules = compileCustomRules(customRules.filter((rule) => rule.enabled !== false));
+  const activeStandardRules = withStandardIds(standardRules)
+    .filter((rule) => enabledRuleNames.has(rule.name));
+  const rules = rulePriorityMode === "standard-first"
+    ? [...activeStandardRules, ...activeCustomRules]
+    : [...activeCustomRules, ...activeStandardRules];
 
   if (githubRepoGrouping === "repository") {
     insertGitHubRepositoryRule(rules);
