@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "allWindows": false,
+  "collapseGroups": true,
+  "urlComparison": "ignore-hash",
+  "rulePriorityMode": "custom-first",
+  "enabledRules": ["GitHub", "Jira", "Slack"],
+  "customRules": [
+    {
+      "id": "rule-sprint-42",
+      "name": "Sprint 42",
+      "color": "red",
+      "enabled": true,
+      "issueKeys": ["ABC-12", "ABC-34"],
+      "docIds": [],
+      "patterns": []
+    },
+    {
+      "id": "rule-design-docs",
+      "name": "設計資料",
+      "color": "blue",
+      "enabled": true,
+      "issueKeys": [],
+      "docIds": ["1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"],
+      "patterns": ["^https://docs\\.example\\.com/"]
+    }
+  ]
+}

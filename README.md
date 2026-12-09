@@ -14,6 +14,7 @@
 - Jira 課題キーや Google Doc ID を使って任意名のグループを作る
 - カスタムルールを JSON でインポート / エクスポートする
 - カスタムルールの優先順位を並び替え、標準ルールとの優先関係を選ぶ
+- 外部 JSON 設定ファイルを読み込み、AI や CLI で編集した設定を再読み込みする
 - 拡張が管理するグループだけを解除する
 - 直前の整理・重複削除を元に戻す（5分以内）
 
@@ -79,7 +80,38 @@ Google ドキュメントの使い方の例:
 4. `カスタムルールを追加` を押す
 5. `ドメインごとに整理` を実行する
 
-### 5. 元に戻す（Undo）
+### 5. 外部設定ファイル（AI・CLI 連携）
+
+- `設定を書き出す` で、現在の設定を 1 つの JSON ファイルに保存できます
+- `設定ファイルを選択` で、ユーザーが選んだ JSON を読み込んで反映します
+- 反映後にファイルを外部で編集したら、`再読み込み` で最新の内容を再適用できます
+- ファイル形式は [`docs/settings-schema.json`](docs/settings-schema.json)、記入例は [`docs/settings-example.json`](docs/settings-example.json) を参照してください
+- AI や CLI で編集する場合は、スキーマに沿った JSON を書き、popup の `再読み込み` を押すだけです
+
+```json
+{
+  "version": 1,
+  "urlComparison": "exact",
+  "rulePriorityMode": "standard-first",
+  "enabledRules": ["GitHub", "Jira"],
+  "customRules": [
+    {
+      "id": "rule-sprint-42",
+      "name": "Sprint 42",
+      "color": "red",
+      "issueKeys": ["ABC-12"],
+      "patterns": []
+    }
+  ]
+}
+```
+
+- 省略したキーは現在の設定を維持します。`customRules` の配列順は優先順位として扱います
+- 不正な JSON、未知のキー、未対応の色・正規表現・標準ルール名は拒否し、現在の設定は変更しません。エラーは popup に表示されます
+- 読み取り対象はユーザーが選択したファイルだけです。`host_permissions` を追加せず、Chrome の File System Access の許可に従います
+- 許可が失効した場合は `再読み込み` で再許可を求め、拒否された場合は `設定ファイルを選択` から選び直してください。`連携解除` で保存したファイルの関連付けを削除できます
+
+### 6. 元に戻す（Undo）
 
 - `ドメインごとに整理` と `重複タブを削除` の直前状態を自動で記録します
 - 実行直後から 5 分間、popup に `直前の操作を元に戻す` ボタンが表示されます
@@ -157,6 +189,7 @@ popup では次も操作できます。
 ├── src/
 │   ├── group-rules.json
 │   ├── popup-logic.mjs
+│   ├── settings-file.mjs
 │   ├── tab-organizer-core.mjs
 │   ├── tab-organizer-planner.mjs
 │   ├── tab-organizer-undo.mjs
@@ -166,18 +199,22 @@ popup では次も操作できます。
 │   ├── core.test.mjs
 │   ├── planner.test.mjs
 │   ├── popup-logic.test.mjs
+│   ├── settings-file.test.mjs
 │   └── undo.test.mjs
 ├── scripts/
 │   └── generate-icons.js
 └── docs/
     ├── customization.md
-    └── development.md
+    ├── development.md
+    ├── settings-example.json
+    └── settings-schema.json
 ```
 
 主要ファイル:
 
 - `src/group-rules.json`: 標準グループルールの単一定義
 - `src/popup-logic.mjs`: popup で使う純粋ロジック（設定復元・カスタムルール）
+- `src/settings-file.mjs`: 外部設定ファイルのスナップショット作成・検証・シリアライズ（Chrome API 非依存）
 - `src/tab-organizer-core.mjs`: URL 判定・ルール照合・管理グループ判定（Chrome API 非依存）
 - `src/tab-organizer-planner.mjs`: 重複削除・整理の計画を立てる純粋ロジック（Chrome API 非依存）
 - `src/tab-organizer-undo.mjs`: Undo 用スナップショットと復元手順の純粋ロジック（Chrome API 非依存）
@@ -189,6 +226,7 @@ popup では次も操作できます。
 - `tests/undo.test.mjs`: Undo スナップショット・復元計画のユニットテスト
 - `tests/adapter.test.mjs`: Chrome API アダプタのユニットテスト
 - `tests/popup-logic.test.mjs`: popup ロジックのユニットテスト
+- `tests/settings-file.test.mjs`: 外部設定ファイルの検証・変換のユニットテスト
 
 ## セットアップとテスト
 
@@ -213,6 +251,8 @@ npm run test:coverage
 | `tabGroups` | タブグループの作成と更新 |
 | `storage` | popup 設定とカスタムルールの保存 |
 
+外部設定ファイルの読み取りには File System Access API を使い、ユーザーが選択したファイルだけにアクセスします。`host_permissions` や広範なファイル権限は要求しません。
+
 ## ショートカット
 
 - `重複タブを削除`: `Alt+Shift+D`
@@ -229,8 +269,9 @@ popup には現在のショートカット割り当てを表示します。Chrom
 - `全ウィンドウを対象にする` の状態
 - `重複タブの判定`（hash を無視するか区別するか）
 - 標準ルールの有効 / 無効
-- popup で追加したカスタムルール
+- popup で追加したカスタムルールと、その並び順・優先順位設定
 - カスタムルールの import/export に使う JSON ファイルの内容
+- 外部設定ファイルとして選択したファイルのハンドル（IndexedDB。ファイル内容そのものは保存しません）
 
 これらは `chrome.storage.local` に保存され、外部サーバーには送信しません。Undo 用のスナップショットだけは `chrome.storage.session` に 5 分間だけ保持し、ブラウザ終了時に破棄します。
 
@@ -248,7 +289,6 @@ popup には現在のショートカット割り当てを表示します。Chrom
 ## 今後の拡張候補
 
 - Jira API と連携して親課題・エピック名を自動取得する
-- ルールの並び順を UI から変更できるようにする
 - ウィンドウ全体ではなく選択タブだけを対象にする
 
 ## ライセンス

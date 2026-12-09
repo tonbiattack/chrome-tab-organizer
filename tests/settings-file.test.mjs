@@ -1,0 +1,209 @@
+import {
+  createSettingsSnapshot,
+  parseSettingsFile,
+  serializeSettingsFile,
+} from "../src/settings-file.mjs";
+import { STORAGE_KEYS } from "../src/popup-logic.mjs";
+
+const GROUP_RULES = [{ name: "GitHub" }, { name: "Jira" }];
+
+const CUSTOM_RULES = [
+  {
+    id: "rule-a",
+    name: "Sprint 42",
+    color: "red",
+    enabled: true,
+    issueKeys: ["ABC-12"],
+    docIds: [],
+    patterns: ["example\\.com/42"],
+  },
+  {
+    id: "rule-b",
+    name: "設計資料",
+    color: "blue",
+    enabled: false,
+    issueKeys: [],
+    docIds: [],
+    patterns: ["docs\\.example\\.com/design"],
+  },
+];
+
+describe("createSettingsSnapshot / serializeSettingsFile", () => {
+  test("設定をバージョン付きのスナップショットにする", () => {
+    const snapshot = createSettingsSnapshot({
+      allWindows: true,
+      collapseGroups: false,
+      urlComparison: "exact",
+      rulePriorityMode: "standard-first",
+      enabledRuleNames: new Set(["Jira", "GitHub"]),
+      customRules: CUSTOM_RULES,
+    });
+
+    expect(snapshot).toEqual({
+      version: 1,
+      allWindows: true,
+      collapseGroups: false,
+      urlComparison: "exact",
+      rulePriorityMode: "standard-first",
+      enabledRules: ["GitHub", "Jira"],
+      customRules: CUSTOM_RULES,
+    });
+  });
+
+  test("不正な設定値は既定値に丸める", () => {
+    const snapshot = createSettingsSnapshot({
+      allWindows: false,
+      collapseGroups: false,
+      urlComparison: "unknown",
+      rulePriorityMode: "unknown",
+      enabledRuleNames: [],
+      customRules: [],
+    });
+
+    expect(snapshot.urlComparison).toBe("ignore-hash");
+    expect(snapshot.rulePriorityMode).toBe("custom-first");
+  });
+
+  test("シリアライズした JSON を再解析すると内容が一致する", () => {
+    const snapshot = createSettingsSnapshot({
+      allWindows: false,
+      collapseGroups: true,
+      urlComparison: "ignore-hash",
+      rulePriorityMode: "custom-first",
+      enabledRuleNames: new Set(["GitHub"]),
+      customRules: CUSTOM_RULES,
+    });
+
+    const result = parseSettingsFile(serializeSettingsFile(snapshot), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.customRules]).toEqual(CUSTOM_RULES);
+    expect(result.settings[STORAGE_KEYS.enabledRules]).toEqual(["GitHub"]);
+  });
+});
+
+describe("parseSettingsFile", () => {
+  test("一部のキーだけでも受け付ける", () => {
+    const result = parseSettingsFile(JSON.stringify({ urlComparison: "exact" }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(true);
+    expect(result.settings).toEqual({ [STORAGE_KEYS.urlComparison]: "exact" });
+  });
+
+  test("空のオブジェクトは設定なしとして受け付ける", () => {
+    expect(parseSettingsFile("{}", { groupRules: GROUP_RULES })).toEqual({ ok: true, settings: {} });
+  });
+
+  test("壊れた JSON は拒否する", () => {
+    const result = parseSettingsFile("{", { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("JSONとして解析できません");
+  });
+
+  test("未知のトップレベルキーを拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({ unknownSetting: true }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContain("未知のキーです: unknownSetting");
+  });
+
+  test("version が異なる場合は拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({ version: 2 }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("version");
+  });
+
+  test("型が違う設定値を拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({ allWindows: "true", collapseGroups: 1 }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual([
+      "allWindows: 真偽値を指定してください",
+      "collapseGroups: 真偽値を指定してください",
+    ]);
+  });
+
+  test("未知の標準ルール名を拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({ enabledRules: ["GitHub", "Unknown"] }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContain("enabledRules: 未知のルール名です: Unknown");
+  });
+
+  test("許可されていない色を拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({
+      customRules: [{ ...CUSTOM_RULES[0], color: "rainbow" }],
+    }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("customRules[0].color");
+  });
+
+  test("壊れた正規表現を拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({
+      customRules: [{ ...CUSTOM_RULES[0], patterns: ["["] }],
+    }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("customRules[0].patterns");
+  });
+
+  test("重複したルール ID を拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({
+      customRules: [CUSTOM_RULES[0], CUSTOM_RULES[0]],
+    }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.some((error) => error.includes("重複しています"))).toBe(true);
+  });
+
+  test("名前のないルールを拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({
+      customRules: [{ ...CUSTOM_RULES[0], name: "  " }],
+    }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContain("customRules[0].name: 空でない文字列にしてください");
+  });
+
+  test("ルール内の未知のキーを拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({
+      customRules: [{ ...CUSTOM_RULES[0], typoKey: true }],
+    }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContain("customRules[0]: 未知のキーです: typoKey");
+  });
+
+  test("条件のないルールを拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({
+      customRules: [{ id: "rule-a", name: "Empty", color: "red" }],
+    }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("Jira課題キー・Google Doc ID・URLパターンのいずれかを指定してください");
+  });
+
+  test("ルールの値を正規化して保存する", () => {
+    const result = parseSettingsFile(JSON.stringify({
+      customRules: [{
+        id: "rule-a",
+        name: "  Sprint 42  ",
+        color: "red",
+        issueKeys: ["abc-12"],
+        patterns: [],
+      }],
+    }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.customRules][0]).toMatchObject({
+      id: "rule-a",
+      name: "Sprint 42",
+      color: "red",
+      enabled: true,
+      issueKeys: ["ABC-12"],
+    });
+  });
+});

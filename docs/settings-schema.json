@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tonbiattack/chrome-tab-organizer/docs/settings-schema.json",
+  "title": "Chrome Tab Organizer 設定ファイル",
+  "description": "popup の外部設定ファイル機能で読み込む JSON のスキーマ。省略したキーは現在の設定を維持します。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "設定ファイルのフォーマットバージョン。省略時は 1 として扱います。"
+    },
+    "allWindows": {
+      "type": "boolean",
+      "description": "全ウィンドウを対象にするか。"
+    },
+    "collapseGroups": {
+      "type": "boolean",
+      "description": "整理後にグループを折りたたむか。"
+    },
+    "urlComparison": {
+      "enum": ["ignore-hash", "exact"],
+      "description": "重複タブ判定で URL の # 以降を無視する（ignore-hash）か区別する（exact）か。"
+    },
+    "rulePriorityMode": {
+      "enum": ["custom-first", "standard-first"],
+      "description": "カスタムルールと標準ルールのどちらを優先するか。"
+    },
+    "enabledRules": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "有効にする標準ルール名。既知の名前だけを指定できます。"
+    },
+    "customRules": {
+      "type": "array",
+      "description": "カスタムルール。配列の順序が優先順位になります。",
+      "items": { "$ref": "#/$defs/customRule" }
+    }
+  },
+  "$defs": {
+    "customRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "color"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ルールを一意に識別する ID。ファイル内で重複できません。"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "タブグループ名。"
+        },
+        "color": {
+          "enum": ["blue", "cyan", "green", "grey", "orange", "pink", "purple", "red", "yellow"],
+          "description": "Chrome のタブグループ色。"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "ルールを有効にするか。"
+        },
+        "issueKeys": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*-[0-9]+$" },
+          "description": "Jira 課題キー。例: ABC-12。"
+        },
+        "docIds": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[-_a-zA-Z0-9]{25,}$" },
+          "description": "Google ドキュメントの Doc ID。"
+        },
+        "patterns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "URL に一致させる正規表現。"
+        }
+      },
+      "allOf": [
+        {
+          "anyOf": [
+            { "required": ["issueKeys"], "properties": { "issueKeys": { "minItems": 1 } } },
+            { "required": ["docIds"], "properties": { "docIds": { "minItems": 1 } } },
+            { "required": ["patterns"], "properties": { "patterns": { "minItems": 1 } } }
+          ],
+          "description": "issueKeys / docIds / patterns のいずれか 1 つ以上が必要です。"
+        }
+      ]
+    }
+  }
+}

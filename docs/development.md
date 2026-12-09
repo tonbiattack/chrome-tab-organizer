@@ -21,6 +21,14 @@
 - URL とルールの照合（`matchRule`）と管理対象グループの判定（`isManagedGroupTitle`）
 - GitHub のリポジトリ判定（`parseGitHubRepository`）
 
+### `src/settings-file.mjs`
+
+- Chrome API に依存しない外部設定ファイルの純粋ロジック
+- `createSettingsSnapshot` / `serializeSettingsFile`: 現在の設定をバージョン付き JSON にする
+- `parseSettingsFile`: JSON を検証し、`chrome.storage` へ保存できる設定だけを返す。不正時は `{ ok: false, errors }` を返し、呼び出し側は保存しない
+- 未知のキー、型違い、未対応の色・正規表現・標準ルール名、重複 ID、条件のないカスタムルールを拒否する
+- 省略されたキーは返却値に含めない（既存設定を維持する）
+
 ### `src/tab-organizer-planner.mjs`
 
 - Chrome API に依存しない計画立案ロジック
@@ -62,6 +70,7 @@
 - Jira 課題キー / Google Doc ID / URL パターンを複合条件として 1 ルールにまとめる
 - 整理後にグループを折りたたむオプション（`collapseGroups` 設定）
 - 拡張が管理するグループだけを解除する（`ungroupAllTabs`）
+- 外部設定ファイルの選択・再読み込み・連携解除・書き出し（File System Access API + IndexedDB）
 
 ### `background.js`
 
@@ -95,6 +104,7 @@ npm run test:coverage
 - Undo 純粋ロジック（スナップショット整形、履歴期限、対応付け、hash 違い、閉じたウィンドウ）
 - Undo アダプタ（記録の保存、復元、部分失敗、期限切れ）
 - ルール定義の整合性（名前の重複なし・Chrome 許可色のみ使用）
+- 外部設定ファイル（スナップショット、検証、正規化、不正 JSON の拒否）
 
 ## Chrome での確認手順
 
@@ -112,6 +122,8 @@ npm run test:coverage
 12. ピン留めタブとアクティブタブが重複削除で残ることを確認する。`重複タブの判定` を `#以降も区別` にすると hash 違いが別タブとして残ることを確認する
 13. `ドメインごとに整理` でプレビューが表示され、`キャンセル` では変化せず、`整理を実行` でだけ整理されることを確認する
 14. カスタムルールの ↑↓ で順序を変えると、複数ルールに一致するタブのグループが変わることを確認する。`優先順位` を `標準ルールを優先` にすると標準ルールが採用されることを確認する
+15. `設定を書き出す` で JSON を保存し、外部で `enabledRules` などを編集して `設定ファイルを選択` → `再読み込み` で反映されることを確認する
+16. 不正な JSON（未知キー・壊れた正規表現）を選ぶとエラーが表示され、既存設定が変わらないことを確認する。`連携解除` 後に `再読み込み` が無効になることも確認する
 
 ## 変更時の注意点
 
@@ -124,6 +136,9 @@ npm run test:coverage
 - ショートカット表示は `chrome.commands.getAll()` を使う。未割り当てなら `manifest.json` の既定キーを表示する
 - カスタム URL パターンは保存時と読込時の両方で正規表現として検証している
 - カスタムルールの import / export は JSON 形式で行い、対象はカスタムルールのみ。配列の順序を優先順位として扱う
+- 外部設定ファイルは `showOpenFilePicker` でユーザーが選んだ File System Access のハンドルだけを IndexedDB（`tab-organizer-settings-file` / `handles`）に保存する。`host_permissions` は追加しない
+- 再読み込み時は `queryPermission` が `granted` ならそのまま読み、それ以外はユーザー操作を起点に `requestPermission` する。拒否されたらハンドルを破棄して再選択を促す
+- 外部設定ファイルの適用は検証が通った場合だけ `chrome.storage.local` に書き込む。不正時は既存設定を変更しない
 - ルールの優先順位は `buildActiveRules` が `rulePriorityMode`（`custom-first` 既定 / `standard-first`）で決め、その後 `ruleOrder` があれば `applyRuleOrder` で上書きする。同一タブが複数ルールに一致した場合は先頭のルールが採用される
 - カスタムルールの並び替えは `reorderCustomRules` / `moveCustomRule`（popup 純粋ロジック）で行い、ストレージ保存後に再描画する。インポート時も配列順を維持する
 - 重複削除は既定でピン留めタブ・アクティブタブを保護し、残すタブはアクティブ → ピン留め → 先頭の順で選ぶ。`protectPinned` / `protectActive` を明示的に `false` にすると従来動作になる
