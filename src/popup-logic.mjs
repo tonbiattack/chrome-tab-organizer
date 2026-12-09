@@ -1,9 +1,12 @@
 const STORAGE_KEYS = {
   allWindows: "allWindows",
   collapseGroups: "collapseGroups",
+  urlComparison: "urlComparison",
   enabledRules: "enabledRules",
   customRules: "customRules",
 };
+
+const URL_COMPARISON_MODES = ["ignore-hash", "exact"];
 
 const ALLOWED_COLORS = ["blue", "cyan", "green", "grey", "orange", "pink", "purple", "red", "yellow"];
 const CUSTOM_RULES_EXPORT_VERSION = 1;
@@ -17,6 +20,7 @@ function getDefaultSettings(groupRules) {
   return {
     [STORAGE_KEYS.allWindows]: false,
     [STORAGE_KEYS.collapseGroups]: false,
+    [STORAGE_KEYS.urlComparison]: "ignore-hash",
     [STORAGE_KEYS.enabledRules]: groupRules.map((rule) => rule.name),
     [STORAGE_KEYS.customRules]: [],
   };
@@ -35,6 +39,9 @@ function resolvePopupSettings(settings, groupRules) {
   return {
     allWindows: Boolean(settings[STORAGE_KEYS.allWindows]),
     collapseGroups: Boolean(settings[STORAGE_KEYS.collapseGroups]),
+    urlComparison: URL_COMPARISON_MODES.includes(settings[STORAGE_KEYS.urlComparison])
+      ? settings[STORAGE_KEYS.urlComparison]
+      : "ignore-hash",
     enabledRuleNames: rawEnabledRules === undefined
       ? new Set(groupRules.map((rule) => rule.name))
       : enabledRuleNames,

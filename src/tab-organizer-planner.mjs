@@ -17,12 +17,16 @@ const COLLAPSE_MODES = ["expanded", "collapsed", "preserve"];
 /**
  * 重複削除の計画を立てる。Chrome API は呼ばない。
  * @param {Array<object>} tabs
- * @param {{protectPinned?: boolean, protectActive?: boolean}} [options]
+ * @param {{protectPinned?: boolean, protectActive?: boolean, urlComparison?: "ignore-hash"|"exact"}} [options]
  * @returns {{closable: Array<object>, duplicateGroups: Array<object>, totalTabs: number}}
  */
 function planDuplicateRemoval(tabs, options = {}) {
   const protectPinned = options.protectPinned !== false;
   const protectActive = options.protectActive !== false;
+  const urlComparison = options.urlComparison === "exact" ? "exact" : "ignore-hash";
+  const comparisonKey = urlComparison === "exact"
+    ? (tab) => tab.url ?? ""
+    : (tab) => normalizeUrl(tab.url);
 
   const buckets = new Map();
   for (const tab of tabs) {
@@ -30,7 +34,7 @@ function planDuplicateRemoval(tabs, options = {}) {
       continue;
     }
 
-    const key = normalizeUrl(tab.url);
+    const key = comparisonKey(tab);
     if (!buckets.has(key)) {
       buckets.set(key, []);
     }
@@ -40,13 +44,14 @@ function planDuplicateRemoval(tabs, options = {}) {
   const closable = [];
   const duplicateGroups = [];
 
-  for (const [url, bucket] of buckets) {
+  for (const bucket of buckets.values()) {
     if (bucket.length < 2) {
       continue;
     }
 
-    const protectedTab = bucket.find((tab) => (protectActive && tab.active) || (protectPinned && tab.pinned));
-    const keeper = protectedTab ?? bucket[0];
+    const activeTab = protectActive ? bucket.find((tab) => tab.active) : undefined;
+    const pinnedTab = protectPinned ? bucket.find((tab) => tab.pinned) : undefined;
+    const keeper = activeTab ?? pinnedTab ?? bucket[0];
 
     const closedTabs = bucket.filter((tab) => {
       if (tab === keeper) {
@@ -66,7 +71,7 @@ function planDuplicateRemoval(tabs, options = {}) {
     }
 
     duplicateGroups.push({
-      url,
+      url: keeper.url,
       keeperId: keeper.id,
       closedTabIds: closedTabs.map((tab) => tab.id),
     });

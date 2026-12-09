@@ -20,13 +20,12 @@ async function loadSettings(standardRules) {
 
 chrome.commands.onCommand.addListener(async (command) => {
   const standardRules = await loadStandardRules();
-  const { allWindows, collapseGroups, enabledRuleNames, customRules } = await loadSettings(standardRules);
+  const { allWindows, collapseGroups, enabledRuleNames, customRules, urlComparison } = await loadSettings(standardRules);
   const tabs = await chrome.tabs.query(allWindows ? {} : { currentWindow: true });
 
   if (command === "remove-duplicates") {
     await removeDuplicateTabs(tabs, {
-      protectPinned: false,
-      protectActive: false,
+      urlComparison,
       recordUndo: true,
     });
   } else if (command === "group-by-domain") {
