@@ -12,7 +12,7 @@ describe("popup logic", () => {
     test("保存済み設定を復元し、不正な標準ルール名は除外する", () => {
       const settings = {
         allWindows: true,
-        collapseGroups: true,
+        collapseMode: "collapsed",
         enabledRules: ["GitHub", "Unknown"],
         customRules: [
           {
@@ -30,7 +30,7 @@ describe("popup logic", () => {
       const resolved = popupLogic.resolvePopupSettings(settings, STANDARD_RULES);
 
       expect(resolved.allWindows).toBe(true);
-      expect(resolved.collapseGroups).toBe(true);
+      expect(resolved.collapseMode).toBe("collapsed");
       expect([...resolved.enabledRuleNames]).toEqual(["GitHub"]);
       expect(resolved.customRules).toEqual([
         {
@@ -48,7 +48,7 @@ describe("popup logic", () => {
     test("旧type付きカスタムルールも複合ルールとして復元する", () => {
       const resolved = popupLogic.resolvePopupSettings({
         allWindows: false,
-        collapseGroups: false,
+        collapseMode: "expanded",
         customRules: [
           {
             id: "rule-1",
@@ -77,7 +77,7 @@ describe("popup logic", () => {
     test("enabledRules が未設定ならデフォルトで全ルール有効にする", () => {
       const resolved = popupLogic.resolvePopupSettings({
         allWindows: false,
-        collapseGroups: false,
+        collapseMode: "expanded",
         customRules: [],
       }, STANDARD_RULES);
 
@@ -88,6 +88,30 @@ describe("popup logic", () => {
       const resolved = popupLogic.resolvePopupSettings({}, STANDARD_RULES);
       expect(resolved.urlComparison).toBe("ignore-hash");
       expect(popupLogic.getDefaultSettings(STANDARD_RULES).urlComparison).toBe("ignore-hash");
+    });
+
+    test("collapseMode の既定値は expanded", () => {
+      const resolved = popupLogic.resolvePopupSettings({}, STANDARD_RULES);
+      expect(resolved.collapseMode).toBe("expanded");
+      expect(popupLogic.getDefaultSettings(STANDARD_RULES).collapseMode).toBe("expanded");
+    });
+
+    test("collapseMode は expanded / collapsed / preserve を受け付ける", () => {
+      for (const mode of ["expanded", "collapsed", "preserve"]) {
+        expect(popupLogic.resolvePopupSettings({ collapseMode: mode }, STANDARD_RULES).collapseMode).toBe(mode);
+      }
+    });
+
+    test("不正な collapseMode は expanded に戻す", () => {
+      expect(popupLogic.resolvePopupSettings({ collapseMode: "unknown" }, STANDARD_RULES).collapseMode).toBe("expanded");
+    });
+
+    test("旧 collapseGroups を collapseMode に読み替える", () => {
+      expect(popupLogic.resolvePopupSettings({ collapseGroups: true }, STANDARD_RULES).collapseMode).toBe("collapsed");
+      expect(popupLogic.resolvePopupSettings({ collapseGroups: false }, STANDARD_RULES).collapseMode).toBe("expanded");
+      // 新しい collapseMode が優先される。
+      expect(popupLogic.resolvePopupSettings({ collapseMode: "preserve", collapseGroups: true }, STANDARD_RULES).collapseMode)
+        .toBe("preserve");
     });
 
     test("urlComparison は exact のみ許可し、不正値は ignore-hash に戻す", () => {

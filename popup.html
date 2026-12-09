@@ -630,9 +630,13 @@
       <span class="shortcut-key" id="shortcutGroupByDomain" hidden></span>
     </button>
 
-    <label class="scope-label" style="padding: 0 2px;">
-      <input type="checkbox" id="collapseGroups">
-      <span>整理後にグループを折りたたむ</span>
+    <label class="scope-label" style="padding: 0 2px; justify-content: space-between;" title="アクティブタブを含むグループは、どの設定でも折りたたみません。">
+      <span>整理後のグループ</span>
+      <select id="collapseMode">
+        <option value="expanded">展開する</option>
+        <option value="collapsed">折りたたむ</option>
+        <option value="preserve">既存の状態を維持</option>
+      </select>
     </label>
 
     <label class="scope-label" style="padding: 0 2px;" title="タブを開いたときやURLが変わったときに自動でグループ化します。重複削除は行いません。">

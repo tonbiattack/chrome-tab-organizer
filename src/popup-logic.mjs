@@ -2,6 +2,7 @@ import { insertGitHubRepositoryRule } from "./github-repository.mjs";
 
 const STORAGE_KEYS = {
   allWindows: "allWindows",
+  collapseMode: "collapseMode",
   collapseGroups: "collapseGroups",
   autoGrouping: "autoGrouping",
   githubRepoGrouping: "githubRepoGrouping",
@@ -14,6 +15,7 @@ const STORAGE_KEYS = {
 const URL_COMPARISON_MODES = ["ignore-hash", "exact"];
 const RULE_PRIORITY_MODES = ["custom-first", "standard-first"];
 const GITHUB_REPO_GROUPING_MODES = ["service", "repository"];
+const COLLAPSE_MODES = ["expanded", "collapsed", "preserve"];
 
 const ALLOWED_COLORS = ["blue", "cyan", "green", "grey", "orange", "pink", "purple", "red", "yellow"];
 const CUSTOM_RULES_EXPORT_VERSION = 1;
@@ -26,7 +28,7 @@ const DEFAULT_COMMAND_SHORTCUTS = {
 function getDefaultSettings(groupRules) {
   return {
     [STORAGE_KEYS.allWindows]: false,
-    [STORAGE_KEYS.collapseGroups]: false,
+    [STORAGE_KEYS.collapseMode]: "expanded",
     [STORAGE_KEYS.autoGrouping]: false,
     [STORAGE_KEYS.githubRepoGrouping]: "service",
     [STORAGE_KEYS.urlComparison]: "ignore-hash",
@@ -42,13 +44,27 @@ function buildEnabledRuleNames(enabledRuleNames, groupRules) {
   return new Set(filteredNames);
 }
 
+function resolveCollapseMode(settings) {
+  const collapseMode = settings[STORAGE_KEYS.collapseMode];
+  if (COLLAPSE_MODES.includes(collapseMode)) {
+    return collapseMode;
+  }
+
+  // 旧バージョンの collapseGroups（真偽値）を引き継ぐ。
+  if (typeof settings[STORAGE_KEYS.collapseGroups] === "boolean") {
+    return settings[STORAGE_KEYS.collapseGroups] ? "collapsed" : "expanded";
+  }
+
+  return "expanded";
+}
+
 function resolvePopupSettings(settings, groupRules) {
   const rawEnabledRules = settings[STORAGE_KEYS.enabledRules];
   const enabledRuleNames = buildEnabledRuleNames(rawEnabledRules, groupRules);
 
   return {
     allWindows: Boolean(settings[STORAGE_KEYS.allWindows]),
-    collapseGroups: Boolean(settings[STORAGE_KEYS.collapseGroups]),
+    collapseMode: resolveCollapseMode(settings),
     autoGrouping: Boolean(settings[STORAGE_KEYS.autoGrouping]),
     githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(settings[STORAGE_KEYS.githubRepoGrouping])
       ? settings[STORAGE_KEYS.githubRepoGrouping]

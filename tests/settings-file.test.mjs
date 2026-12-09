@@ -32,7 +32,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
   test("設定をバージョン付きのスナップショットにする", () => {
     const snapshot = createSettingsSnapshot({
       allWindows: true,
-      collapseGroups: false,
+      collapseMode: "expanded",
       urlComparison: "exact",
       rulePriorityMode: "standard-first",
       enabledRuleNames: new Set(["Jira", "GitHub"]),
@@ -42,7 +42,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
     expect(snapshot).toEqual({
       version: 1,
       allWindows: true,
-      collapseGroups: false,
+      collapseMode: "expanded",
       urlComparison: "exact",
       githubRepoGrouping: "service",
       rulePriorityMode: "standard-first",
@@ -54,7 +54,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
   test("GitHub のグループ化モードをスナップショットに含める", () => {
     const snapshot = createSettingsSnapshot({
       allWindows: false,
-      collapseGroups: true,
+      collapseMode: "collapsed",
       urlComparison: "ignore-hash",
       githubRepoGrouping: "repository",
       rulePriorityMode: "custom-first",
@@ -72,7 +72,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
   test("不正な GitHub のグループ化モードは service に丸める", () => {
     const snapshot = createSettingsSnapshot({
       allWindows: false,
-      collapseGroups: false,
+      collapseMode: "expanded",
       urlComparison: "ignore-hash",
       githubRepoGrouping: "unknown",
       rulePriorityMode: "custom-first",
@@ -86,7 +86,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
   test("不正な設定値は既定値に丸める", () => {
     const snapshot = createSettingsSnapshot({
       allWindows: false,
-      collapseGroups: false,
+      collapseMode: "expanded",
       urlComparison: "unknown",
       rulePriorityMode: "unknown",
       enabledRuleNames: [],
@@ -100,7 +100,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
   test("シリアライズした JSON を再解析すると内容が一致する", () => {
     const snapshot = createSettingsSnapshot({
       allWindows: false,
-      collapseGroups: true,
+      collapseMode: "collapsed",
       urlComparison: "ignore-hash",
       rulePriorityMode: "custom-first",
       enabledRuleNames: new Set(["GitHub"]),
@@ -149,12 +149,12 @@ describe("parseSettingsFile", () => {
   });
 
   test("型が違う設定値を拒否する", () => {
-    const result = parseSettingsFile(JSON.stringify({ allWindows: "true", collapseGroups: 1 }), { groupRules: GROUP_RULES });
+    const result = parseSettingsFile(JSON.stringify({ allWindows: "true", collapseMode: 1 }), { groupRules: GROUP_RULES });
 
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual([
       "allWindows: 真偽値を指定してください",
-      "collapseGroups: 真偽値を指定してください",
+      "collapseMode: expanded / collapsed / preserve のいずれかにしてください",
     ]);
   });
 
@@ -170,6 +170,37 @@ describe("parseSettingsFile", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toContain("githubRepoGrouping");
+  });
+
+  test("collapseMode を受け付ける", () => {
+    const result = parseSettingsFile(JSON.stringify({ collapseMode: "preserve" }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.collapseMode]).toBe("preserve");
+  });
+
+  test("不正な collapseMode を拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({ collapseMode: "always" }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("collapseMode");
+  });
+
+  test("旧 collapseGroups を collapseMode に読み替える", () => {
+    const collapsed = parseSettingsFile(JSON.stringify({ collapseGroups: true }), { groupRules: GROUP_RULES });
+    const expanded = parseSettingsFile(JSON.stringify({ collapseGroups: false }), { groupRules: GROUP_RULES });
+
+    expect(collapsed.settings[STORAGE_KEYS.collapseMode]).toBe("collapsed");
+    expect(expanded.settings[STORAGE_KEYS.collapseMode]).toBe("expanded");
+  });
+
+  test("collapseMode が指定されていれば collapseGroups より優先する", () => {
+    const result = parseSettingsFile(
+      JSON.stringify({ collapseGroups: true, collapseMode: "expanded" }),
+      { groupRules: GROUP_RULES },
+    );
+
+    expect(result.settings[STORAGE_KEYS.collapseMode]).toBe("expanded");
   });
 
   test("未知の標準ルール名を拒否する", () => {
