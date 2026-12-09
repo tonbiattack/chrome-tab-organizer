@@ -1,6 +1,7 @@
 {
   "version": 1,
   "allWindows": false,
+  "mergeWindows": false,
   "collapseMode": "preserve",
   "urlComparison": "ignore-hash",
   "githubRepoGrouping": "repository",

@@ -261,6 +261,96 @@ async function buildGroupPlanForWindow(windowId, rules, options = {}) {
 }
 
 /**
+ * 他のウィンドウのタブを指定ウィンドウへ移動し、空になったウィンドウを閉じる。
+ * 通常ウィンドウ同士の移動だけを行い、シークレット状態が異なるウィンドウは対象外にする。
+ * @param {number} windowId 移動先のウィンドウ ID
+ * @returns {Promise<{movedTabCount: number, sourceWindowCount: number}>}
+ */
+async function mergeWindowsInto(windowId) {
+  const target = await chrome.windows.get(windowId);
+  const windows = await chrome.windows.getAll({ populate: false });
+  const sources = windows.filter((window) => (
+    window.id !== windowId
+    && window.type === "normal"
+    && Boolean(window.incognito) === Boolean(target.incognito)
+  ));
+
+  let movedTabCount = 0;
+  for (const source of sources) {
+    const tabs = (await chrome.tabs.query({ windowId: source.id }))
+      .sort((left, right) => left.index - right.index);
+    // ピン留めタブは「ピン留め領域の先頭」へ逆順に移す（末尾指定は Chrome に拒否されることがある）。
+    const pinnedTabs = tabs.filter((tab) => tab.pinned);
+    for (const tab of [...pinnedTabs].reverse()) {
+      await chrome.tabs.move(tab.id, { windowId, index: 0 });
+      movedTabCount += 1;
+    }
+    for (const tab of tabs.filter((item) => !item.pinned)) {
+      await chrome.tabs.move(tab.id, { windowId, index: -1 });
+      movedTabCount += 1;
+    }
+
+    try {
+      await chrome.windows.remove(source.id);
+    } catch {
+      // 最後のタブを移動した時点で Chrome がウィンドウを閉じた場合は無視する。
+    }
+  }
+
+  return { movedTabCount, sourceWindowCount: sources.length };
+}
+
+/**
+ * 複数ウィンドウを 1 つに統合した場合の整理計画を、実際に移動せずに組み立てる。
+ * 元ウィンドウのタブは移動後にグループから外れる想定で、groupId を -1 として扱う。
+ * @param {number} windowId 統合先のウィンドウ ID
+ * @param {object[]} rules
+ * @param {object} [options]
+ * @returns {Promise<{windowId: number, plan: object, tabs: object[], groups: object[], sourceWindowCount: number}>}
+ */
+async function buildMergedWindowPlan(windowId, rules, options = {}) {
+  const target = await chrome.windows.get(windowId);
+  const windows = await chrome.windows.getAll({ populate: false });
+  const sourceWindows = windows.filter((window) => (
+    window.id !== windowId
+    && window.type === "normal"
+    && Boolean(window.incognito) === Boolean(target.incognito)
+  ));
+
+  const [allTabs, targetGroups] = await Promise.all([
+    chrome.tabs.query({}),
+    chrome.tabGroups.query({ windowId }),
+  ]);
+
+  const targetTabs = allTabs
+    .filter((tab) => tab.windowId === windowId)
+    .sort((left, right) => left.index - right.index);
+  const sourceTabs = [];
+  for (const window of sourceWindows) {
+    sourceTabs.push(
+      ...allTabs
+        .filter((tab) => tab.windowId === window.id)
+        .sort((left, right) => left.index - right.index),
+    );
+  }
+
+  const tabs = [...targetTabs, ...sourceTabs].map((tab, index) => ({
+    ...tab,
+    windowId,
+    index,
+    groupId: tab.windowId === windowId ? tab.groupId : -1,
+  }));
+
+  return {
+    windowId,
+    plan: planGrouping(tabs, targetGroups, rules, options),
+    tabs,
+    groups: targetGroups,
+    sourceWindowCount: sourceWindows.length,
+  };
+}
+
+/**
  * 整理計画を適用する。
  * @param {{windowId: number, plan: object}} windowPlan
  * @returns {Promise<{groupCount: number}>}
@@ -397,6 +487,8 @@ export {
   resetStandardRulesCache,
   removeDuplicateTabs,
   buildGroupPlanForWindow,
+  buildMergedWindowPlan,
+  mergeWindowsInto,
   applyGroupPlan,
   summarizeGroupPlans,
   sortAndGroupTabs,

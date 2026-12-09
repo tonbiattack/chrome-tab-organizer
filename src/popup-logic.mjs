@@ -5,6 +5,7 @@ const STORAGE_KEYS = {
   collapseMode: "collapseMode",
   collapseGroups: "collapseGroups",
   autoGrouping: "autoGrouping",
+  mergeWindows: "mergeWindows",
   githubRepoGrouping: "githubRepoGrouping",
   urlComparison: "urlComparison",
   rulePriorityMode: "rulePriorityMode",
@@ -30,6 +31,7 @@ function getDefaultSettings(groupRules) {
     [STORAGE_KEYS.allWindows]: false,
     [STORAGE_KEYS.collapseMode]: "expanded",
     [STORAGE_KEYS.autoGrouping]: false,
+    [STORAGE_KEYS.mergeWindows]: false,
     [STORAGE_KEYS.githubRepoGrouping]: "service",
     [STORAGE_KEYS.urlComparison]: "ignore-hash",
     [STORAGE_KEYS.rulePriorityMode]: "custom-first",
@@ -66,6 +68,7 @@ function resolvePopupSettings(settings, groupRules) {
     allWindows: Boolean(settings[STORAGE_KEYS.allWindows]),
     collapseMode: resolveCollapseMode(settings),
     autoGrouping: Boolean(settings[STORAGE_KEYS.autoGrouping]),
+    mergeWindows: Boolean(settings[STORAGE_KEYS.mergeWindows]),
     githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(settings[STORAGE_KEYS.githubRepoGrouping])
       ? settings[STORAGE_KEYS.githubRepoGrouping]
       : "service",
