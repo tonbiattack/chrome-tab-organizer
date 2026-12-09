@@ -18,6 +18,25 @@
       "type": "boolean",
       "description": "「すべてのウィンドウを整理」の実行時に、全タブをポップアップのウィンドウへ統合してから整理するか。統合は Undo できません。"
     },
+    "autoGrouping": {
+      "type": "boolean",
+      "description": "タブを開いたときや URL が変わったときに自動でグループ化するか。"
+    },
+    "autoUngroup": {
+      "type": "boolean",
+      "description": "グループ化から指定時間が経過したら、拡張が管理するグループを自動で解除するか。タブは閉じません。"
+    },
+    "autoUngroupMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1440,
+      "description": "自動解除までの時間（分）。1〜1440 の範囲で指定します。"
+    },
+    "ungroupExcludedNames": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "「すべてのタブグループを解除」と自動解除で残すグループ名。前後空白と大文字小文字は無視して完全一致します。"
+    },
     "collapseGroups": {
       "type": "boolean",
       "description": "旧フォーマット。整理後にグループを折りたたむか。collapseMode が無い場合だけ true を collapsed、false を expanded として読み替えます。新規ファイルでは collapseMode を使ってください。"

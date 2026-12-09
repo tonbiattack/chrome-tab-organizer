@@ -12,6 +12,7 @@ import {
   isUndoRecordAvailable,
   planUndoRestore,
 } from "./tab-organizer-undo.mjs";
+import { isGroupNameExcluded } from "./auto-ungroup.mjs";
 
 const GROUP_RULES_PATH = "src/group-rules.json";
 const UNDO_STORAGE_KEY = "undo:last";
@@ -439,12 +440,15 @@ async function sortAllWindowsTabs(tabs, rules, options = {}) {
 }
 
 /**
- * 管理対象のタブグループをすべて解除する。
+ * タブグループを解除する（タブは閉じない）。
  * @param {boolean} allWindows すべてのウィンドウを対象にするか
- * @param {object[]} rules 管理対象判定に使うルール
+ * @param {{excludeNames?: string[], managedRules?: object[]|null}} [options]
+ *   excludeNames: 解除しないグループ名（大文字小文字と前後空白は無視）
+ *   managedRules: 指定した場合、拡張が管理するグループだけを解除する
  * @returns {Promise<{ungroupedCount: number}>}
  */
-async function ungroupAllTabs(allWindows, rules) {
+async function ungroupAllGroups(allWindows, options = {}) {
+  const { excludeNames = [], managedRules = null } = options;
   const [tabs, groups] = await Promise.all([
     chrome.tabs.query(allWindows ? {} : { currentWindow: true }),
     chrome.tabGroups.query(allWindows ? {} : { windowId: chrome.windows.WINDOW_ID_CURRENT }),
@@ -461,25 +465,33 @@ async function ungroupAllTabs(allWindows, rules) {
     tabsByGroupId.get(tab.groupId).push(tab);
   }
 
-  const managedGroupIds = new Set(
-    groups
-      .filter((group) => isManagedGroupTitle(group.title, tabsByGroupId.get(group.id) ?? [], rules))
-      .map((group) => group.id),
-  );
+  const targetGroupIds = new Set();
+  for (const group of groups) {
+    if (isGroupNameExcluded(group.title, excludeNames)) {
+      continue;
+    }
+    if (
+      managedRules
+      && !isManagedGroupTitle(group.title, tabsByGroupId.get(group.id) ?? [], managedRules)
+    ) {
+      continue;
+    }
+    targetGroupIds.add(group.id);
+  }
 
-  if (managedGroupIds.size === 0) {
+  if (targetGroupIds.size === 0) {
     return { ungroupedCount: 0 };
   }
 
   const tabIdsToUngroup = [...tabsByGroupId.entries()]
-    .filter(([groupId]) => managedGroupIds.has(groupId))
+    .filter(([groupId]) => targetGroupIds.has(groupId))
     .flatMap(([, groupTabs]) => groupTabs.map((tab) => tab.id));
 
   if (tabIdsToUngroup.length > 0) {
     await chrome.tabs.ungroup(tabIdsToUngroup);
   }
 
-  return { ungroupedCount: managedGroupIds.size };
+  return { ungroupedCount: targetGroupIds.size };
 }
 
 export {
@@ -493,7 +505,7 @@ export {
   summarizeGroupPlans,
   sortAndGroupTabs,
   sortAllWindowsTabs,
-  ungroupAllTabs,
+  ungroupAllGroups,
   captureUndoSnapshot,
   readUndoRecord,
   clearUndoRecord,

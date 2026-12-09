@@ -7,10 +7,15 @@ import {
   applyGroupPlan,
   captureUndoSnapshot,
   clearUndoRecord,
-  ungroupAllTabs,
+  ungroupAllGroups,
   undoLastOperation,
   readUndoRecord,
 } from "./src/tab-organizer.mjs";
+import {
+  AUTO_UNGROUP_ALARM_NAME,
+  normalizeAutoUngroupMinutes,
+  serializeExcludedNames,
+} from "./src/auto-ungroup.mjs";
 import { summarizeGroupPlans } from "./src/tab-organizer-planner.mjs";
 import { describeUndoRecord } from "./src/tab-organizer-undo.mjs";
 import {
@@ -53,6 +58,9 @@ const allWindowsEl = document.getElementById("allWindows");
 const mergeWindowsEl = document.getElementById("mergeWindows");
 const collapseModeEl = document.getElementById("collapseMode");
 const autoGroupingEl = document.getElementById("autoGrouping");
+const autoUngroupEl = document.getElementById("autoUngroup");
+const autoUngroupMinutesEl = document.getElementById("autoUngroupMinutes");
+const ungroupExcludedNamesEl = document.getElementById("ungroupExcludedNames");
 const urlComparisonEl = document.getElementById("urlComparison");
 const githubRepoGroupingEl = document.getElementById("githubRepoGrouping");
 const rulePriorityModeEl = document.getElementById("rulePriorityMode");
@@ -170,6 +178,9 @@ async function loadSettings() {
   mergeWindowsEl.checked = resolvedSettings.mergeWindows;
   collapseModeEl.value = resolvedSettings.collapseMode;
   autoGroupingEl.checked = resolvedSettings.autoGrouping;
+  autoUngroupEl.checked = resolvedSettings.autoUngroup;
+  autoUngroupMinutesEl.value = String(resolvedSettings.autoUngroupMinutes);
+  ungroupExcludedNamesEl.value = serializeExcludedNames(resolvedSettings.ungroupExcludedNames);
   urlComparisonEl.value = resolvedSettings.urlComparison;
   githubRepoGroupingEl.value = resolvedSettings.githubRepoGrouping;
   rulePriorityModeEl.value = resolvedSettings.rulePriorityMode;
@@ -199,6 +210,39 @@ async function saveAutoGroupingSetting() {
   const storage = getStorageArea();
   if (!storage) return;
   await storage.set({ [STORAGE_KEYS.autoGrouping]: autoGroupingEl.checked });
+}
+
+async function saveAutoUngroupSetting() {
+  const storage = getStorageArea();
+  if (!storage) return;
+  const minutes = normalizeAutoUngroupMinutes(autoUngroupMinutesEl.value);
+  autoUngroupMinutesEl.value = String(minutes);
+  await storage.set({
+    [STORAGE_KEYS.autoUngroup]: autoUngroupEl.checked,
+    [STORAGE_KEYS.autoUngroupMinutes]: minutes,
+  });
+}
+
+async function saveUngroupExcludedNames() {
+  const storage = getStorageArea();
+  if (!storage) return;
+  await storage.set({
+    [STORAGE_KEYS.ungroupExcludedNames]: parseListInput(ungroupExcludedNamesEl.value),
+  });
+}
+
+async function syncAutoUngroupAlarm() {
+  if (!chrome?.alarms) {
+    return;
+  }
+
+  if (autoUngroupEl.checked) {
+    await chrome.alarms.create(AUTO_UNGROUP_ALARM_NAME, {
+      delayInMinutes: normalizeAutoUngroupMinutes(autoUngroupMinutesEl.value),
+    });
+  } else {
+    await chrome.alarms.clear(AUTO_UNGROUP_ALARM_NAME);
+  }
 }
 
 async function saveUrlComparisonSetting() {
@@ -337,6 +381,7 @@ async function applySettingsText(text, fileName) {
 
   await storage.set(result.settings);
   await loadSettings();
+  await syncAutoUngroupAlarm();
   renderRules();
   renderCustomRules();
   await updateTabCount();
@@ -409,6 +454,10 @@ function exportSettingsFile() {
   const snapshot = createSettingsSnapshot({
     allWindows: allWindowsEl.checked,
     mergeWindows: mergeWindowsEl.checked,
+    autoGrouping: autoGroupingEl.checked,
+    autoUngroup: autoUngroupEl.checked,
+    autoUngroupMinutes: normalizeAutoUngroupMinutes(autoUngroupMinutesEl.value),
+    ungroupExcludedNames: parseListInput(ungroupExcludedNamesEl.value),
     collapseMode: collapseModeEl.value,
     urlComparison: urlComparisonEl.value,
     githubRepoGrouping: githubRepoGroupingEl.value,
@@ -779,6 +828,20 @@ mergeWindowsEl.addEventListener("change", saveMergeWindowsSetting);
 
 autoGroupingEl.addEventListener("change", saveAutoGroupingSetting);
 
+autoUngroupEl.addEventListener("change", async () => {
+  await saveAutoUngroupSetting();
+  await syncAutoUngroupAlarm();
+});
+
+autoUngroupMinutesEl.addEventListener("change", async () => {
+  await saveAutoUngroupSetting();
+  if (autoUngroupEl.checked) {
+    await syncAutoUngroupAlarm();
+  }
+});
+
+ungroupExcludedNamesEl.addEventListener("change", saveUngroupExcludedNames);
+
 urlComparisonEl.addEventListener("change", saveUrlComparisonSetting);
 
 githubRepoGroupingEl.addEventListener("change", saveGithubRepoGroupingSetting);
@@ -787,7 +850,9 @@ rulePriorityModeEl.addEventListener("change", saveRulePriorityModeSetting);
 
 btnUngroupAllEl.addEventListener("click", async () => {
   try {
-    const { ungroupedCount } = await ungroupAllTabs(allWindowsEl.checked, getManagedRules());
+    const { ungroupedCount } = await ungroupAllGroups(allWindowsEl.checked, {
+      excludeNames: parseListInput(ungroupExcludedNamesEl.value),
+    });
     if (ungroupedCount === 0) {
       showStatus("解除するグループはありませんでした", "success");
     } else {
@@ -1086,6 +1151,9 @@ btnSortConfirmEl.addEventListener("click", async () => {
     }
 
     hideSortPreview();
+    if (autoUngroupEl.checked && groupCount > 0) {
+      await syncAutoUngroupAlarm();
+    }
     await updateTabCount();
   } catch (e) {
     showStatus(`エラー: ${e.message}`, "error");

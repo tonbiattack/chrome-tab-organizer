@@ -1,4 +1,11 @@
 import { ALLOWED_COLORS, STORAGE_KEYS, sanitizeCustomRule } from "./popup-logic.mjs";
+import {
+  DEFAULT_AUTO_UNGROUP_MINUTES,
+  MAX_AUTO_UNGROUP_MINUTES,
+  MIN_AUTO_UNGROUP_MINUTES,
+  normalizeAutoUngroupMinutes,
+  normalizeExcludedNames,
+} from "./auto-ungroup.mjs";
 
 /**
  * 外部設定ファイルのフォーマットバージョン。
@@ -14,6 +21,10 @@ const SETTINGS_FILE_KEYS = [
   "version",
   "allWindows",
   "mergeWindows",
+  "autoGrouping",
+  "autoUngroup",
+  "autoUngroupMinutes",
+  "ungroupExcludedNames",
   "collapseMode",
   "collapseGroups",
   "urlComparison",
@@ -53,6 +64,10 @@ function validateStringArray(errors, path, value) {
  * @param {object} settings
  * @param {boolean} settings.allWindows
  * @param {boolean} [settings.mergeWindows]
+ * @param {boolean} [settings.autoGrouping]
+ * @param {boolean} [settings.autoUngroup]
+ * @param {number} [settings.autoUngroupMinutes]
+ * @param {string[]} [settings.ungroupExcludedNames]
  * @param {string} settings.collapseMode
  * @param {string} settings.urlComparison
  * @param {string} [settings.githubRepoGrouping]
@@ -64,6 +79,10 @@ function validateStringArray(errors, path, value) {
 function createSettingsSnapshot({
   allWindows,
   mergeWindows,
+  autoGrouping,
+  autoUngroup,
+  autoUngroupMinutes,
+  ungroupExcludedNames,
   collapseMode,
   urlComparison,
   githubRepoGrouping,
@@ -77,6 +96,13 @@ function createSettingsSnapshot({
     version: SETTINGS_FILE_VERSION,
     allWindows: Boolean(allWindows),
     mergeWindows: Boolean(mergeWindows),
+    autoGrouping: Boolean(autoGrouping),
+    autoUngroup: Boolean(autoUngroup),
+    autoUngroupMinutes: normalizeAutoUngroupMinutes(
+      autoUngroupMinutes,
+      DEFAULT_AUTO_UNGROUP_MINUTES,
+    ),
+    ungroupExcludedNames: normalizeExcludedNames(ungroupExcludedNames),
     collapseMode: COLLAPSE_MODES.includes(collapseMode) ? collapseMode : "expanded",
     urlComparison: URL_COMPARISON_MODES.includes(urlComparison) ? urlComparison : "ignore-hash",
     githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(githubRepoGrouping) ? githubRepoGrouping : "service",
@@ -239,6 +265,44 @@ function parseSettingsFile(text, { groupRules = [] } = {}) {
       pushTypeError(errors, "mergeWindows", "真偽値");
     } else {
       settings[STORAGE_KEYS.mergeWindows] = raw.mergeWindows;
+    }
+  }
+
+  if (raw.autoGrouping !== undefined) {
+    if (typeof raw.autoGrouping !== "boolean") {
+      pushTypeError(errors, "autoGrouping", "真偽値");
+    } else {
+      settings[STORAGE_KEYS.autoGrouping] = raw.autoGrouping;
+    }
+  }
+
+  if (raw.autoUngroup !== undefined) {
+    if (typeof raw.autoUngroup !== "boolean") {
+      pushTypeError(errors, "autoUngroup", "真偽値");
+    } else {
+      settings[STORAGE_KEYS.autoUngroup] = raw.autoUngroup;
+    }
+  }
+
+  if (raw.autoUngroupMinutes !== undefined) {
+    if (
+      typeof raw.autoUngroupMinutes !== "number"
+      || !Number.isInteger(raw.autoUngroupMinutes)
+      || raw.autoUngroupMinutes < MIN_AUTO_UNGROUP_MINUTES
+      || raw.autoUngroupMinutes > MAX_AUTO_UNGROUP_MINUTES
+    ) {
+      errors.push(
+        `autoUngroupMinutes: ${MIN_AUTO_UNGROUP_MINUTES}〜${MAX_AUTO_UNGROUP_MINUTES} の整数にしてください`,
+      );
+    } else {
+      settings[STORAGE_KEYS.autoUngroupMinutes] = raw.autoUngroupMinutes;
+    }
+  }
+
+  if (raw.ungroupExcludedNames !== undefined) {
+    const excludedNames = validateStringArray(errors, "ungroupExcludedNames", raw.ungroupExcludedNames);
+    if (excludedNames) {
+      settings[STORAGE_KEYS.ungroupExcludedNames] = normalizeExcludedNames(excludedNames);
     }
   }
 
