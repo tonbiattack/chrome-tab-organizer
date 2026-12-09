@@ -7,12 +7,14 @@ const SETTINGS_FILE_VERSION = 1;
 
 const URL_COMPARISON_MODES = ["ignore-hash", "exact"];
 const RULE_PRIORITY_MODES = ["custom-first", "standard-first"];
+const GITHUB_REPO_GROUPING_MODES = ["service", "repository"];
 
 const SETTINGS_FILE_KEYS = [
   "version",
   "allWindows",
   "collapseGroups",
   "urlComparison",
+  "githubRepoGrouping",
   "rulePriorityMode",
   "enabledRules",
   "customRules",
@@ -49,6 +51,7 @@ function validateStringArray(errors, path, value) {
  * @param {boolean} settings.allWindows
  * @param {boolean} settings.collapseGroups
  * @param {string} settings.urlComparison
+ * @param {string} [settings.githubRepoGrouping]
  * @param {string} settings.rulePriorityMode
  * @param {Set<string>|string[]} settings.enabledRuleNames
  * @param {object[]} settings.customRules
@@ -58,6 +61,7 @@ function createSettingsSnapshot({
   allWindows,
   collapseGroups,
   urlComparison,
+  githubRepoGrouping,
   rulePriorityMode,
   enabledRuleNames,
   customRules,
@@ -69,6 +73,7 @@ function createSettingsSnapshot({
     allWindows: Boolean(allWindows),
     collapseGroups: Boolean(collapseGroups),
     urlComparison: URL_COMPARISON_MODES.includes(urlComparison) ? urlComparison : "ignore-hash",
+    githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(githubRepoGrouping) ? githubRepoGrouping : "service",
     rulePriorityMode: RULE_PRIORITY_MODES.includes(rulePriorityMode) ? rulePriorityMode : "custom-first",
     enabledRules,
     customRules: (customRules ?? []).map((rule) => ({
@@ -236,6 +241,14 @@ function parseSettingsFile(text, { groupRules = [] } = {}) {
       errors.push(`urlComparison: ${URL_COMPARISON_MODES.join(" / ")} のいずれかにしてください`);
     } else {
       settings[STORAGE_KEYS.urlComparison] = raw.urlComparison;
+    }
+  }
+
+  if (raw.githubRepoGrouping !== undefined) {
+    if (!GITHUB_REPO_GROUPING_MODES.includes(raw.githubRepoGrouping)) {
+      errors.push(`githubRepoGrouping: ${GITHUB_REPO_GROUPING_MODES.join(" / ")} のいずれかにしてください`);
+    } else {
+      settings[STORAGE_KEYS.githubRepoGrouping] = raw.githubRepoGrouping;
     }
   }
 

@@ -44,10 +44,43 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
       allWindows: true,
       collapseGroups: false,
       urlComparison: "exact",
+      githubRepoGrouping: "service",
       rulePriorityMode: "standard-first",
       enabledRules: ["GitHub", "Jira"],
       customRules: CUSTOM_RULES,
     });
+  });
+
+  test("GitHub のグループ化モードをスナップショットに含める", () => {
+    const snapshot = createSettingsSnapshot({
+      allWindows: false,
+      collapseGroups: true,
+      urlComparison: "ignore-hash",
+      githubRepoGrouping: "repository",
+      rulePriorityMode: "custom-first",
+      enabledRuleNames: [],
+      customRules: [],
+    });
+
+    expect(snapshot.githubRepoGrouping).toBe("repository");
+
+    const result = parseSettingsFile(serializeSettingsFile(snapshot), { groupRules: GROUP_RULES });
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.githubRepoGrouping]).toBe("repository");
+  });
+
+  test("不正な GitHub のグループ化モードは service に丸める", () => {
+    const snapshot = createSettingsSnapshot({
+      allWindows: false,
+      collapseGroups: false,
+      urlComparison: "ignore-hash",
+      githubRepoGrouping: "unknown",
+      rulePriorityMode: "custom-first",
+      enabledRuleNames: [],
+      customRules: [],
+    });
+
+    expect(snapshot.githubRepoGrouping).toBe("service");
   });
 
   test("不正な設定値は既定値に丸める", () => {
@@ -123,6 +156,20 @@ describe("parseSettingsFile", () => {
       "allWindows: 真偽値を指定してください",
       "collapseGroups: 真偽値を指定してください",
     ]);
+  });
+
+  test("GitHub のグループ化モードを受け付ける", () => {
+    const result = parseSettingsFile(JSON.stringify({ githubRepoGrouping: "repository" }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.githubRepoGrouping]).toBe("repository");
+  });
+
+  test("不正な GitHub のグループ化モードを拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({ githubRepoGrouping: "owner" }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("githubRepoGrouping");
   });
 
   test("未知の標準ルール名を拒否する", () => {

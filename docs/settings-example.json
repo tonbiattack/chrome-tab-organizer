@@ -3,6 +3,7 @@
   "allWindows": false,
   "collapseGroups": true,
   "urlComparison": "ignore-hash",
+  "githubRepoGrouping": "repository",
   "rulePriorityMode": "custom-first",
   "enabledRules": ["GitHub", "Jira", "Slack"],
   "customRules": [

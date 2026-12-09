@@ -49,6 +49,7 @@ const allWindowsEl = document.getElementById("allWindows");
 const collapseGroupsEl = document.getElementById("collapseGroups");
 const autoGroupingEl = document.getElementById("autoGrouping");
 const urlComparisonEl = document.getElementById("urlComparison");
+const githubRepoGroupingEl = document.getElementById("githubRepoGrouping");
 const rulePriorityModeEl = document.getElementById("rulePriorityMode");
 const sortPreviewEl = document.getElementById("sortPreview");
 const sortPreviewListEl = document.getElementById("sortPreviewList");
@@ -129,11 +130,17 @@ function showStatus(message, type = "success") {
 }
 
 function getActiveRules() {
-  return getActiveRulesFromState(STANDARD_RULES, enabledRuleNames, customRules, rulePriorityModeEl.value);
+  return getActiveRulesFromState(
+    STANDARD_RULES,
+    enabledRuleNames,
+    customRules,
+    rulePriorityModeEl.value,
+    githubRepoGroupingEl.value,
+  );
 }
 
 function getManagedRules() {
-  return getManagedRulesFromState(STANDARD_RULES, customRules);
+  return getManagedRulesFromState(STANDARD_RULES, customRules, githubRepoGroupingEl.value);
 }
 
 function getStorageArea() {
@@ -156,6 +163,7 @@ async function loadSettings() {
   collapseGroupsEl.checked = resolvedSettings.collapseGroups;
   autoGroupingEl.checked = resolvedSettings.autoGrouping;
   urlComparisonEl.value = resolvedSettings.urlComparison;
+  githubRepoGroupingEl.value = resolvedSettings.githubRepoGrouping;
   rulePriorityModeEl.value = resolvedSettings.rulePriorityMode;
   enabledRuleNames = resolvedSettings.enabledRuleNames;
   customRules = resolvedSettings.customRules;
@@ -183,6 +191,12 @@ async function saveUrlComparisonSetting() {
   const storage = getStorageArea();
   if (!storage) return;
   await storage.set({ [STORAGE_KEYS.urlComparison]: urlComparisonEl.value });
+}
+
+async function saveGithubRepoGroupingSetting() {
+  const storage = getStorageArea();
+  if (!storage) return;
+  await storage.set({ [STORAGE_KEYS.githubRepoGrouping]: githubRepoGroupingEl.value });
 }
 
 async function saveRulePriorityModeSetting() {
@@ -382,6 +396,7 @@ function exportSettingsFile() {
     allWindows: allWindowsEl.checked,
     collapseGroups: collapseGroupsEl.checked,
     urlComparison: urlComparisonEl.value,
+    githubRepoGrouping: githubRepoGroupingEl.value,
     rulePriorityMode: rulePriorityModeEl.value,
     enabledRuleNames,
     customRules,
@@ -725,6 +740,8 @@ collapseGroupsEl.addEventListener("change", saveCollapseGroupsSetting);
 autoGroupingEl.addEventListener("change", saveAutoGroupingSetting);
 
 urlComparisonEl.addEventListener("change", saveUrlComparisonSetting);
+
+githubRepoGroupingEl.addEventListener("change", saveGithubRepoGroupingSetting);
 
 rulePriorityModeEl.addEventListener("change", saveRulePriorityModeSetting);
 
