@@ -283,9 +283,81 @@ function summarizeGroupPlans(windowPlans) {
   };
 }
 
+/**
+ * 同じ名前のグループを 1 ウィンドウへ集約する場合の移動量を集計する。Chrome API は呼ばない。
+ * 実際に移動するウィンドウは、そのグループのタブが最も多いウィンドウ（同数なら ID の小さい方）。
+ * @param {Array<{windowId: number, plan: object}>} windowPlans
+ * @returns {{titles: Array<{name: string, color: string, tabCount: number, destinationWindowId: number, movingTabCount: number}>, movingTabCount: number, sourceWindowCount: number}}
+ */
+function planGroupConsolidation(windowPlans) {
+  const byTitle = new Map();
+
+  for (const windowPlan of windowPlans) {
+    const plan = windowPlan?.plan;
+    if (!plan) {
+      continue;
+    }
+    const windowId = windowPlan.windowId ?? plan.windowId;
+    for (const group of plan.groups ?? []) {
+      const title = String(group.name ?? "").trim();
+      if (!title) {
+        continue;
+      }
+      const key = title.toLowerCase();
+      if (!byTitle.has(key)) {
+        byTitle.set(key, { name: title, color: group.color, windows: new Map() });
+      }
+      const entry = byTitle.get(key);
+      entry.windows.set(windowId, (entry.windows.get(windowId) ?? 0) + group.tabIds.length);
+    }
+  }
+
+  const titles = [];
+  const sourceWindows = new Set();
+  let movingTabCount = 0;
+
+  for (const entry of byTitle.values()) {
+    if (entry.windows.size < 2) {
+      continue;
+    }
+
+    let destinationWindowId = null;
+    let destinationCount = -1;
+    for (const [windowId, count] of entry.windows) {
+      if (
+        count > destinationCount
+        || (count === destinationCount && (destinationWindowId === null || windowId < destinationWindowId))
+      ) {
+        destinationWindowId = windowId;
+        destinationCount = count;
+      }
+    }
+
+    const tabCount = [...entry.windows.values()].reduce((sum, count) => sum + count, 0);
+    const moving = tabCount - destinationCount;
+    titles.push({
+      name: entry.name,
+      color: entry.color,
+      tabCount,
+      destinationWindowId,
+      movingTabCount: moving,
+    });
+    movingTabCount += moving;
+
+    for (const [windowId, count] of entry.windows) {
+      if (windowId !== destinationWindowId && count > 0) {
+        sourceWindows.add(windowId);
+      }
+    }
+  }
+
+  return { titles, movingTabCount, sourceWindowCount: sourceWindows.size };
+}
+
 export {
   COLLAPSE_MODES,
   planDuplicateRemoval,
+  planGroupConsolidation,
   planGrouping,
   summarizeGroupPlans,
 };

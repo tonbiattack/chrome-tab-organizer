@@ -262,93 +262,88 @@ async function buildGroupPlanForWindow(windowId, rules, options = {}) {
 }
 
 /**
- * 他のウィンドウのタブを指定ウィンドウへ移動し、空になったウィンドウを閉じる。
- * 通常ウィンドウ同士の移動だけを行い、シークレット状態が異なるウィンドウは対象外にする。
- * @param {number} windowId 移動先のウィンドウ ID
- * @returns {Promise<{movedTabCount: number, sourceWindowCount: number}>}
+ * 同じ名前のタブグループを 1 つのウィンドウへ集約する。
+ * グループ単位で移動し、別のグループや未グループのタブは動かさない。
+ * @param {number[]} windowIds 対象ウィンドウ ID
+ * @returns {Promise<{consolidatedGroupCount: number, movedTabCount: number, mergedTitleCount: number, errors: string[]}>}
  */
-async function mergeWindowsInto(windowId) {
-  const target = await chrome.windows.get(windowId);
-  const windows = await chrome.windows.getAll({ populate: false });
-  const sources = windows.filter((window) => (
-    window.id !== windowId
-    && window.type === "normal"
-    && Boolean(window.incognito) === Boolean(target.incognito)
-  ));
-
-  let movedTabCount = 0;
-  for (const source of sources) {
-    const tabs = (await chrome.tabs.query({ windowId: source.id }))
-      .sort((left, right) => left.index - right.index);
-    // ピン留めタブは「ピン留め領域の先頭」へ逆順に移す（末尾指定は Chrome に拒否されることがある）。
-    const pinnedTabs = tabs.filter((tab) => tab.pinned);
-    for (const tab of [...pinnedTabs].reverse()) {
-      await chrome.tabs.move(tab.id, { windowId, index: 0 });
-      movedTabCount += 1;
-    }
-    for (const tab of tabs.filter((item) => !item.pinned)) {
-      await chrome.tabs.move(tab.id, { windowId, index: -1 });
-      movedTabCount += 1;
-    }
-
-    try {
-      await chrome.windows.remove(source.id);
-    } catch {
-      // 最後のタブを移動した時点で Chrome がウィンドウを閉じた場合は無視する。
-    }
-  }
-
-  return { movedTabCount, sourceWindowCount: sources.length };
-}
-
-/**
- * 複数ウィンドウを 1 つに統合した場合の整理計画を、実際に移動せずに組み立てる。
- * 元ウィンドウのタブは移動後にグループから外れる想定で、groupId を -1 として扱う。
- * @param {number} windowId 統合先のウィンドウ ID
- * @param {object[]} rules
- * @param {object} [options]
- * @returns {Promise<{windowId: number, plan: object, tabs: object[], groups: object[], sourceWindowCount: number}>}
- */
-async function buildMergedWindowPlan(windowId, rules, options = {}) {
-  const target = await chrome.windows.get(windowId);
-  const windows = await chrome.windows.getAll({ populate: false });
-  const sourceWindows = windows.filter((window) => (
-    window.id !== windowId
-    && window.type === "normal"
-    && Boolean(window.incognito) === Boolean(target.incognito)
-  ));
-
-  const [allTabs, targetGroups] = await Promise.all([
+async function consolidateGroupsByTitle(windowIds) {
+  const windowIdSet = new Set(windowIds);
+  const [groups, tabs] = await Promise.all([
+    chrome.tabGroups.query({}),
     chrome.tabs.query({}),
-    chrome.tabGroups.query({ windowId }),
   ]);
 
-  const targetTabs = allTabs
-    .filter((tab) => tab.windowId === windowId)
-    .sort((left, right) => left.index - right.index);
-  const sourceTabs = [];
-  for (const window of sourceWindows) {
-    sourceTabs.push(
-      ...allTabs
-        .filter((tab) => tab.windowId === window.id)
-        .sort((left, right) => left.index - right.index),
-    );
+  const tabsByGroupId = new Map();
+  for (const tab of tabs) {
+    if (typeof tab.groupId !== "number" || tab.groupId < 0) {
+      continue;
+    }
+    if (!tabsByGroupId.has(tab.groupId)) {
+      tabsByGroupId.set(tab.groupId, []);
+    }
+    tabsByGroupId.get(tab.groupId).push(tab);
   }
 
-  const tabs = [...targetTabs, ...sourceTabs].map((tab, index) => ({
-    ...tab,
-    windowId,
-    index,
-    groupId: tab.windowId === windowId ? tab.groupId : -1,
-  }));
+  const buckets = new Map();
+  for (const group of groups) {
+    if (!windowIdSet.has(group.windowId)) {
+      continue;
+    }
+    const title = String(group.title ?? "").trim();
+    if (!title) {
+      continue;
+    }
+    const key = title.toLowerCase();
+    if (!buckets.has(key)) {
+      buckets.set(key, []);
+    }
+    buckets.get(key).push({
+      ...group,
+      tabIds: (tabsByGroupId.get(group.id) ?? []).map((tab) => tab.id),
+    });
+  }
 
-  return {
-    windowId,
-    plan: planGrouping(tabs, targetGroups, rules, options),
-    tabs,
-    groups: targetGroups,
-    sourceWindowCount: sourceWindows.length,
-  };
+  let consolidatedGroupCount = 0;
+  let movedTabCount = 0;
+  let mergedTitleCount = 0;
+  const errors = [];
+
+  for (const bucket of buckets.values()) {
+    const windowIdSetForTitle = new Set(bucket.map((group) => group.windowId));
+    if (windowIdSetForTitle.size < 2) {
+      continue;
+    }
+
+    const destination = [...bucket].sort(
+      (left, right) => right.tabIds.length - left.tabIds.length || left.windowId - right.windowId,
+    )[0];
+    mergedTitleCount += 1;
+
+    for (const group of bucket) {
+      if (group.id === destination.id) {
+        continue;
+      }
+      try {
+        await chrome.tabGroups.move(group.id, {
+          windowId: destination.windowId,
+          index: -1,
+        });
+        if (group.tabIds.length > 0) {
+          await chrome.tabs.group({
+            tabIds: group.tabIds,
+            groupId: destination.id,
+          });
+        }
+        consolidatedGroupCount += 1;
+        movedTabCount += group.tabIds.length;
+      } catch (error) {
+        errors.push(`${group.title}: ${error.message}`);
+      }
+    }
+  }
+
+  return { consolidatedGroupCount, movedTabCount, mergedTitleCount, errors };
 }
 
 /**
@@ -499,8 +494,7 @@ export {
   resetStandardRulesCache,
   removeDuplicateTabs,
   buildGroupPlanForWindow,
-  buildMergedWindowPlan,
-  mergeWindowsInto,
+  consolidateGroupsByTitle,
   applyGroupPlan,
   summarizeGroupPlans,
   sortAndGroupTabs,

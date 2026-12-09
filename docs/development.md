@@ -65,7 +65,7 @@
 - `removeDuplicateTabs` / `sortAndGroupTabs` / `ungroupAllGroups`
 - `buildGroupPlanForWindow` / `applyGroupPlan`: 計画の作成と適用を分離（プレビュー用）
 - `sortAllWindowsTabs`: 複数ウィンドウをまとめて整理し、Undo スナップショットを 1 回だけ保存
-- `mergeWindowsInto` / `buildMergedWindowPlan`: 全ウィンドウを 1 つに統合してから整理するオプション用。ウィンドウ統合自体は Undo 対象外
+- `consolidateGroupsByTitle`: 同じ名前のグループを、タブ数が最も多いウィンドウへ集約する（グループ移動は Undo 対象外）
 - `captureUndoSnapshot` / `readUndoRecord` / `clearUndoRecord`: `chrome.storage.session` への Undo 記録
 - `undoLastOperation`: スナップショットからタブ順序・グループを復元し、削除タブは URL から開き直す
 
@@ -73,7 +73,7 @@
 
 - popup の初期化・設定の読み込みと保存（`chrome.storage.local`）
 - 現在ウィンドウのタブ数表示（全ウィンドウ対象時はウィンドウ数も表示）
-- 全ウィンドウ整理時の「1つのウィンドウにまとめる」設定・プレビュー・実行
+- 全ウィンドウ整理時の「グループごとに1つのウィンドウにまとめる」設定・プレビュー・実行（同名グループの集約）
 - 実行結果のステータスメッセージ表示
 - `chrome.commands` の現在のショートカット表示
 - ショートカットからの重複削除 / グループ化 / 管理グループ解除
