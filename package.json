@@ -8,6 +8,11 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage"
   },
+  "jest": {
+    "testMatch": [
+      "<rootDir>/tests/**/*.test.mjs"
+    ]
+  },
   "devDependencies": {
     "jest": "^29.0.0"
   }

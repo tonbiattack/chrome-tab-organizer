@@ -1,4 +1,4 @@
-import { GROUP_RULES, removeDuplicateTabs, sortAndGroupTabs, ungroupAllTabs } from "./src/tab-organizer.browser.js";
+import { loadStandardRules, removeDuplicateTabs, sortAndGroupTabs, ungroupAllTabs } from "./src/tab-organizer.mjs";
 import {
   STORAGE_KEYS,
   ALLOWED_COLORS,
@@ -69,7 +69,9 @@ const COLOR_LABELS = {
   yellow: "Yellow",
 };
 
-let enabledRuleNames = new Set(GROUP_RULES.map((rule) => rule.name));
+const STANDARD_RULES = await loadStandardRules();
+
+let enabledRuleNames = new Set(STANDARD_RULES.map((rule) => rule.name));
 let customRules = [];
 let editingRuleId = null;
 
@@ -82,11 +84,11 @@ function showStatus(message, type = "success") {
 }
 
 function getActiveRules() {
-  return getActiveRulesFromState(GROUP_RULES, enabledRuleNames, customRules);
+  return getActiveRulesFromState(STANDARD_RULES, enabledRuleNames, customRules);
 }
 
 function getManagedRules() {
-  return getManagedRulesFromState(GROUP_RULES, customRules);
+  return getManagedRulesFromState(STANDARD_RULES, customRules);
 }
 
 function getStorageArea() {
@@ -97,14 +99,14 @@ async function loadSettings() {
   const storage = getStorageArea();
   if (!storage) {
     allWindowsEl.checked = false;
-    enabledRuleNames = new Set(GROUP_RULES.map((rule) => rule.name));
+    enabledRuleNames = new Set(STANDARD_RULES.map((rule) => rule.name));
     customRules = [];
     showStatus("設定保存が使えません。拡張を再読み込みしてください", "error");
     return;
   }
 
-  const settings = await storage.get(getDefaultSettings(GROUP_RULES));
-  const resolvedSettings = resolvePopupSettings(settings, GROUP_RULES);
+  const settings = await storage.get(getDefaultSettings(STANDARD_RULES));
+  const resolvedSettings = resolvePopupSettings(settings, STANDARD_RULES);
   allWindowsEl.checked = resolvedSettings.allWindows;
   collapseGroupsEl.checked = resolvedSettings.collapseGroups;
   enabledRuleNames = resolvedSettings.enabledRuleNames;
@@ -130,7 +132,7 @@ async function saveEnabledRules() {
   }
 
   await storage.set({
-    [STORAGE_KEYS.enabledRules]: buildEnabledRulesForSave(enabledRuleNames, GROUP_RULES),
+    [STORAGE_KEYS.enabledRules]: buildEnabledRulesForSave(enabledRuleNames, STANDARD_RULES),
   });
 }
 
@@ -155,7 +157,7 @@ function downloadTextFile(filename, content, mimeType = "application/json") {
 
 function renderRules() {
   ruleListEl.innerHTML = "";
-  for (const rule of GROUP_RULES) {
+  for (const rule of STANDARD_RULES) {
     const item = document.createElement("div");
     item.className = "rule-item";
 
@@ -450,11 +452,11 @@ collapseGroupsEl.addEventListener("change", saveCollapseGroupsSetting);
 
 btnUngroupAllEl.addEventListener("click", async () => {
   try {
-    const { ungrouped } = await ungroupAllTabs(allWindowsEl.checked, getManagedRules());
-    if (ungrouped === 0) {
+    const { ungroupedCount } = await ungroupAllTabs(allWindowsEl.checked, getManagedRules());
+    if (ungroupedCount === 0) {
       showStatus("解除するグループはありませんでした", "success");
     } else {
-      showStatus(`${ungrouped} 件のグループを解除しました`, "success");
+      showStatus(`${ungroupedCount} 件のグループを解除しました`, "success");
     }
   } catch (e) {
     showStatus(`エラー: ${e.message}`, "error");
@@ -462,7 +464,7 @@ btnUngroupAllEl.addEventListener("click", async () => {
 });
 
 document.getElementById("btnCheckAll").addEventListener("click", async () => {
-  enabledRuleNames = new Set(GROUP_RULES.map((rule) => rule.name));
+  enabledRuleNames = new Set(STANDARD_RULES.map((rule) => rule.name));
   await saveEnabledRules();
   renderRules();
 });
@@ -582,7 +584,7 @@ fillGoogleDocIdsEl.addEventListener("click", async () => {
 btnDedupEl.addEventListener("click", async () => {
   const tabs = await getTargetTabs();
   try {
-    const { removed } = await removeDuplicateTabs(tabs);
+    const { removed } = await removeDuplicateTabs(tabs, { protectPinned: false, protectActive: false });
     if (removed === 0) {
       showStatus("重複タブはありませんでした", "success");
     } else {
@@ -600,9 +602,9 @@ btnSortEl.addEventListener("click", async () => {
   const windowsMap = groupTabsByWindow(tabs);
   try {
     let totalGroups = 0;
-    const collapsed = collapseGroupsEl.checked;
+    const collapseMode = collapseGroupsEl.checked ? "collapsed" : "expanded";
     for (const [windowId, windowTabs] of windowsMap) {
-      const { groupCount } = await sortAndGroupTabs(windowTabs, windowId, activeRules, { collapsed });
+      const { groupCount } = await sortAndGroupTabs(windowTabs, windowId, activeRules, { collapseMode, managedRules: getManagedRules() });
       totalGroups += groupCount;
     }
     if (windowsMap.size > 1) {
