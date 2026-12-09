@@ -7,8 +7,7 @@ import { buildTabsSnapshot, UNDO_TTL_MS } from "../src/tab-organizer-undo.mjs";
 import {
   loadStandardRules,
   readUndoRecord,
-  mergeWindowsInto,
-  buildMergedWindowPlan,
+  consolidateGroupsByTitle,
   removeDuplicateTabs,
   resetStandardRulesCache,
   sortAllWindowsTabs,
@@ -270,111 +269,103 @@ describe("sortAllWindowsTabs", () => {
   });
 });
 
-describe("mergeWindowsInto", () => {
-  function setupChrome({ windows, tabsByWindow }) {
+describe("consolidateGroupsByTitle", () => {
+  function setupChrome({ groups, tabs }) {
     global.chrome = {
-      windows: {
-        get: jest.fn(async (windowId) => windows.find((window) => window.id === windowId)),
-        getAll: jest.fn(async () => windows),
-        remove: jest.fn(async () => {}),
+      tabGroups: {
+        query: jest.fn(async () => groups),
+        move: jest.fn(async () => {}),
       },
       tabs: {
-        query: jest.fn(async ({ windowId }) => tabsByWindow[windowId] ?? []),
-        move: jest.fn(async () => {}),
+        query: jest.fn(async (filter = {}) => tabs.filter((tab) => (
+          (filter.windowId === undefined || tab.windowId === filter.windowId)
+          && (filter.groupId === undefined || tab.groupId === filter.groupId)
+        ))),
+        group: jest.fn(async () => 10),
       },
     };
   }
 
-  test("通常ウィンドウのタブを統合先へ移動し、元ウィンドウを閉じる", async () => {
+  test("同じ名前のグループをタブ数が多いウィンドウへ集約する", async () => {
     setupChrome({
-      windows: [
-        { id: 1, type: "normal", incognito: false },
-        { id: 2, type: "normal", incognito: false },
-        { id: 3, type: "normal", incognito: true },
+      groups: [
+        { id: 10, windowId: 1, title: "ChatGPT" },
+        { id: 11, windowId: 2, title: "chatgpt" },
       ],
-      tabsByWindow: {
-        2: [
-          { id: 20, index: 1 },
-          { id: 21, index: 0 },
-        ],
-        3: [{ id: 30, index: 0 }],
-      },
-    });
-
-    const result = await mergeWindowsInto(1);
-
-    expect(result).toEqual({ movedTabCount: 2, sourceWindowCount: 1 });
-    expect(chrome.tabs.move.mock.calls).toEqual([
-      [21, { windowId: 1, index: -1 }],
-      [20, { windowId: 1, index: -1 }],
-    ]);
-    expect(chrome.windows.remove).toHaveBeenCalledWith(2);
-    expect(chrome.windows.remove).not.toHaveBeenCalledWith(3);
-  });
-
-  test("ピン留めタブはピン留め領域の先頭へ逆順に移す", async () => {
-    setupChrome({
-      windows: [
-        { id: 1, type: "normal", incognito: false },
-        { id: 2, type: "normal", incognito: false },
+      tabs: [
+        { id: 1, windowId: 1, groupId: 10 },
+        { id: 2, windowId: 1, groupId: 10 },
+        { id: 3, windowId: 2, groupId: 11 },
+        { id: 4, windowId: 2, groupId: -1 },
       ],
-      tabsByWindow: {
-        2: [
-          { id: 20, index: 0, pinned: true },
-          { id: 21, index: 1, pinned: false },
-          { id: 22, index: 2, pinned: true },
-        ],
-      },
     });
 
-    await mergeWindowsInto(1);
+    const result = await consolidateGroupsByTitle([1, 2]);
 
-    expect(chrome.tabs.move.mock.calls).toEqual([
-      [22, { windowId: 1, index: 0 }],
-      [20, { windowId: 1, index: 0 }],
-      [21, { windowId: 1, index: -1 }],
-    ]);
+    expect(result).toEqual({
+      consolidatedGroupCount: 1,
+      movedTabCount: 1,
+      mergedTitleCount: 1,
+      errors: [],
+    });
+    expect(chrome.tabGroups.move).toHaveBeenCalledWith(11, { windowId: 1, index: -1 });
+    expect(chrome.tabs.group).toHaveBeenCalledWith({ tabIds: [3], groupId: 10 });
+    expect(chrome.tabs.group).not.toHaveBeenCalledWith(
+      expect.objectContaining({ tabIds: [4] }),
+    );
   });
 
-  test("統合先のウィンドウが無ければ何もしない", async () => {
+  test("同じタブ数のときはウィンドウ ID が小さい方を残す", async () => {
     setupChrome({
-      windows: [{ id: 1, type: "normal", incognito: false }],
-      tabsByWindow: {},
+      groups: [
+        { id: 20, windowId: 2, title: "Jira" },
+        { id: 21, windowId: 1, title: "Jira" },
+      ],
+      tabs: [
+        { id: 5, windowId: 2, groupId: 20 },
+        { id: 6, windowId: 1, groupId: 21 },
+      ],
     });
 
-    const result = await mergeWindowsInto(1);
+    await consolidateGroupsByTitle([1, 2]);
 
-    expect(result).toEqual({ movedTabCount: 0, sourceWindowCount: 0 });
-    expect(chrome.tabs.move).not.toHaveBeenCalled();
+    expect(chrome.tabGroups.move).toHaveBeenCalledWith(20, { windowId: 1, index: -1 });
   });
-});
 
-describe("buildMergedWindowPlan", () => {
-  test("全ウィンドウのタブを統合先ウィンドウの計画としてまとめる", async () => {
-    const allTabs = [
-      { id: 1, windowId: 1, index: 0, url: "https://github.com/repo", groupId: -1 },
-      { id: 2, windowId: 2, index: 0, url: "https://company.atlassian.net/browse/X", groupId: 10 },
-      { id: 3, windowId: 3, index: 0, url: "https://example.com/", groupId: -1 },
-    ];
-    global.chrome = {
-      windows: {
-        get: jest.fn(async () => ({ id: 1, type: "normal", incognito: false })),
-        getAll: jest.fn(async () => [
-          { id: 1, type: "normal", incognito: false },
-          { id: 2, type: "normal", incognito: false },
-          { id: 3, type: "normal", incognito: true },
-        ]),
-      },
-      tabs: { query: jest.fn(async () => allTabs) },
-      tabGroups: { query: jest.fn(async () => []) },
-    };
+  test("名前のないグループは集約しない", async () => {
+    setupChrome({
+      groups: [
+        { id: 30, windowId: 1, title: "" },
+        { id: 31, windowId: 2, title: "  " },
+      ],
+      tabs: [
+        { id: 7, windowId: 1, groupId: 30 },
+        { id: 8, windowId: 2, groupId: 31 },
+      ],
+    });
 
-    const result = await buildMergedWindowPlan(1, STANDARD_RULES);
+    const result = await consolidateGroupsByTitle([1, 2]);
 
-    expect(result.sourceWindowCount).toBe(1);
-    expect(result.tabs.map((tab) => tab.id)).toEqual([1, 2]);
-    expect(result.tabs.every((tab) => tab.windowId === 1)).toBe(true);
-    expect(result.plan.groupCount).toBe(2);
+    expect(result.mergedTitleCount).toBe(0);
+    expect(chrome.tabGroups.move).not.toHaveBeenCalled();
+  });
+
+  test("対象外ウィンドウのグループは動かさない", async () => {
+    setupChrome({
+      groups: [
+        { id: 40, windowId: 1, title: "GitHub" },
+        { id: 41, windowId: 3, title: "GitHub" },
+      ],
+      tabs: [
+        { id: 9, windowId: 1, groupId: 40 },
+        { id: 10, windowId: 3, groupId: 41 },
+      ],
+    });
+
+    const result = await consolidateGroupsByTitle([1, 2]);
+
+    expect(result.mergedTitleCount).toBe(0);
+    expect(chrome.tabGroups.move).not.toHaveBeenCalled();
   });
 });
 

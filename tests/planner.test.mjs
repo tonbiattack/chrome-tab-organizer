@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { compileStandardRules } from "../src/tab-organizer-core.mjs";
-import { planDuplicateRemoval, planGrouping, summarizeGroupPlans } from "../src/tab-organizer-planner.mjs";
+import {
+  planDuplicateRemoval,
+  planGroupConsolidation,
+  planGrouping,
+  summarizeGroupPlans,
+} from "../src/tab-organizer-planner.mjs";
 
 const rawRules = JSON.parse(readFileSync(resolve(process.cwd(), "src/group-rules.json"), "utf8"));
 const STANDARD_RULES = compileStandardRules(rawRules);
@@ -252,5 +257,58 @@ describe("summarizeGroupPlans", () => {
     expect(summary.groups).toEqual([]);
     expect(summary.groupCount).toBe(0);
     expect(summary.movedTabCount).toBe(2);
+  });
+});
+
+describe("planGroupConsolidation", () => {
+  function windowPlan(windowId, groups) {
+    return {
+      windowId,
+      plan: {
+        groups: groups.map(([name, tabCount, color = "blue"]) => ({
+          name,
+          color,
+          tabIds: Array.from({ length: tabCount }, (_, index) => index + 1),
+        })),
+      },
+    };
+  }
+
+  test("同名グループをタブ数が多いウィンドウへ集約する計画を返す", () => {
+    const result = planGroupConsolidation([
+      windowPlan(1, [["ChatGPT", 1], ["GitHub", 2]]),
+      windowPlan(2, [["chatgpt", 3], ["GitHub", 1]]),
+    ]);
+
+    expect(result).toEqual({
+      sourceWindowCount: 2,
+      movingTabCount: 2,
+      titles: [
+        { name: "ChatGPT", color: "blue", tabCount: 4, destinationWindowId: 2, movingTabCount: 1 },
+        { name: "GitHub", color: "blue", tabCount: 3, destinationWindowId: 1, movingTabCount: 1 },
+      ],
+    });
+  });
+
+  test("同じタブ数のときはウィンドウ ID が小さい方を集約先にする", () => {
+    const result = planGroupConsolidation([
+      windowPlan(2, [["Jira", 2]]),
+      windowPlan(1, [["Jira", 2]]),
+    ]);
+
+    expect(result.titles).toEqual([
+      { name: "Jira", color: "blue", tabCount: 4, destinationWindowId: 1, movingTabCount: 2 },
+    ]);
+    expect(result.movingTabCount).toBe(2);
+  });
+
+  test("1つのウィンドウにしか無いグループは集約しない", () => {
+    const result = planGroupConsolidation([
+      windowPlan(1, [["GitHub", 2]]),
+      windowPlan(2, [["ChatGPT", 3]]),
+    ]);
+
+    expect(result.titles).toEqual([]);
+    expect(result.movingTabCount).toBe(0);
   });
 });
