@@ -2,8 +2,11 @@ import {
   loadStandardRules,
   removeDuplicateTabs,
   buildGroupPlanForWindow,
+  buildMergedWindowPlan,
+  mergeWindowsInto,
   applyGroupPlan,
   captureUndoSnapshot,
+  clearUndoRecord,
   ungroupAllTabs,
   undoLastOperation,
   readUndoRecord,
@@ -47,6 +50,7 @@ const shortcutGroupByDomainEl = document.getElementById("shortcutGroupByDomain")
 const shortcutUngroupAllEl = document.getElementById("shortcutUngroupAll");
 const ruleListEl = document.getElementById("ruleList");
 const allWindowsEl = document.getElementById("allWindows");
+const mergeWindowsEl = document.getElementById("mergeWindows");
 const collapseModeEl = document.getElementById("collapseMode");
 const autoGroupingEl = document.getElementById("autoGrouping");
 const urlComparisonEl = document.getElementById("urlComparison");
@@ -77,6 +81,7 @@ const GROUP_COLOR_HEX = {
 };
 
 let pendingSortPlans = null;
+let pendingMerge = null;
 const customRuleListEl = document.getElementById("customRuleList");
 const customRuleFormEl = document.getElementById("customRuleForm");
 const customRuleNameEl = document.getElementById("customRuleName");
@@ -162,6 +167,7 @@ async function loadSettings() {
   const settings = await storage.get(getDefaultSettings(STANDARD_RULES));
   const resolvedSettings = resolvePopupSettings(settings, STANDARD_RULES);
   allWindowsEl.checked = resolvedSettings.allWindows;
+  mergeWindowsEl.checked = resolvedSettings.mergeWindows;
   collapseModeEl.value = resolvedSettings.collapseMode;
   autoGroupingEl.checked = resolvedSettings.autoGrouping;
   urlComparisonEl.value = resolvedSettings.urlComparison;
@@ -175,6 +181,12 @@ async function saveAllWindowsSetting() {
   const storage = getStorageArea();
   if (!storage) return;
   await storage.set({ [STORAGE_KEYS.allWindows]: allWindowsEl.checked });
+}
+
+async function saveMergeWindowsSetting() {
+  const storage = getStorageArea();
+  if (!storage) return;
+  await storage.set({ [STORAGE_KEYS.mergeWindows]: mergeWindowsEl.checked });
 }
 
 async function saveCollapseModeSetting() {
@@ -396,6 +408,7 @@ async function forgetSettingsFile() {
 function exportSettingsFile() {
   const snapshot = createSettingsSnapshot({
     allWindows: allWindowsEl.checked,
+    mergeWindows: mergeWindowsEl.checked,
     collapseMode: collapseModeEl.value,
     urlComparison: urlComparisonEl.value,
     githubRepoGrouping: githubRepoGroupingEl.value,
@@ -674,6 +687,29 @@ async function getTargetTabs(allWindows = allWindowsEl.checked) {
   return chrome.tabs.query(allWindows ? {} : { currentWindow: true });
 }
 
+// 拡張ポップアップ自身のウィンドウを統合先にしないよう、通常ウィンドウを明示的に選ぶ。
+async function resolveTargetWindow() {
+  const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (activeTab) {
+    const window = await chrome.windows.get(activeTab.windowId);
+    if (window.type === "normal") {
+      return window;
+    }
+  }
+
+  const current = await chrome.windows.getCurrent();
+  if (current.type === "normal") {
+    return current;
+  }
+
+  const focused = await chrome.windows.getLastFocused();
+  if (focused.type === "normal") {
+    return focused;
+  }
+
+  throw new Error("通常の Chrome ウィンドウが見つかりません");
+}
+
 async function refreshUndoButton() {
   const record = await readUndoRecord();
   const label = describeUndoRecord(record);
@@ -738,6 +774,8 @@ allWindowsEl.addEventListener("change", async () => {
 });
 
 collapseModeEl.addEventListener("change", saveCollapseModeSetting);
+
+mergeWindowsEl.addEventListener("change", saveMergeWindowsSetting);
 
 autoGroupingEl.addEventListener("change", saveAutoGroupingSetting);
 
@@ -908,12 +946,13 @@ btnDedupEl.addEventListener("click", async () => {
 
 function hideSortPreview() {
   pendingSortPlans = null;
+  pendingMerge = null;
   sortPreviewEl.hidden = true;
   sortPreviewListEl.textContent = "";
   sortPreviewSummaryEl.textContent = "";
 }
 
-function renderSortPreview(windowPlans) {
+function renderSortPreview(windowPlans, merge = null) {
   const summary = summarizeGroupPlans(windowPlans);
   sortPreviewListEl.textContent = "";
 
@@ -936,10 +975,15 @@ function renderSortPreview(windowPlans) {
     sortPreviewListEl.append(row);
   }
 
-  const windowLabel = summary.windowCount > 1 ? `${summary.windowCount} ウィンドウ / ` : "";
+  const windowLabel = merge
+    ? `${merge.sourceWindowCount + 1} ウィンドウを1つに統合 / `
+    : summary.windowCount > 1
+      ? `${summary.windowCount} ウィンドウ / `
+      : "";
+  const undoNote = merge ? "。ウィンドウ統合は元に戻せません" : "";
   sortPreviewSummaryEl.textContent = summary.groupCount === 0
-    ? `${windowLabel}グループは作られません（並び替えのみ・移動 ${summary.movedTabCount} 件）`
-    : `${windowLabel}${summary.groupCount} グループ / 移動 ${summary.movedTabCount} 件`;
+    ? `${windowLabel}グループは作られません（並び替えのみ・移動 ${summary.movedTabCount} 件）${undoNote}`
+    : `${windowLabel}${summary.groupCount} グループ / 移動 ${summary.movedTabCount} 件${undoNote}`;
 
   sortPreviewEl.hidden = false;
 }
@@ -958,24 +1002,48 @@ async function buildSortPlans(allWindows = allWindowsEl.checked) {
   return plans;
 }
 
-async function previewSort(allWindows) {
+async function previewSort(allWindows, { merge = false } = {}) {
   try {
-    const plans = await buildSortPlans(allWindows);
+    let plans;
+    let mergeInfo = null;
+    if (merge) {
+      const targetWindow = await resolveTargetWindow();
+      const plan = await buildMergedWindowPlan(targetWindow.id, getActiveRules(), {
+        collapseMode: collapseModeEl.value,
+        managedRules: getManagedRules(),
+      });
+      plans = [plan];
+      if (plan.sourceWindowCount > 0) {
+        mergeInfo = { windowId: targetWindow.id, sourceWindowCount: plan.sourceWindowCount };
+        sortPreviewTitleEl.textContent = `整理のプレビュー（${plan.sourceWindowCount + 1} ウィンドウを1つに統合）`;
+      } else {
+        sortPreviewTitleEl.textContent = "整理のプレビュー（対象ウィンドウは1つです）";
+      }
+    } else {
+      plans = await buildSortPlans(allWindows);
+      sortPreviewTitleEl.textContent = allWindows
+        ? "整理のプレビュー（すべてのウィンドウ）"
+        : "整理のプレビュー";
+    }
+
     pendingSortPlans = plans;
-    sortPreviewTitleEl.textContent = allWindows
-      ? "整理のプレビュー（すべてのウィンドウ）"
-      : "整理のプレビュー";
-    renderSortPreview(plans);
+    pendingMerge = mergeInfo;
+    renderSortPreview(plans, mergeInfo);
     showStatus("内容を確認して「整理を実行」を押してください", "success");
   } catch (e) {
     pendingSortPlans = null;
+    pendingMerge = null;
     showStatus(`エラー: ${e.message}`, "error");
   }
 }
 
-btnSortEl.addEventListener("click", () => previewSort(allWindowsEl.checked));
+btnSortEl.addEventListener("click", () => previewSort(allWindowsEl.checked, {
+  merge: allWindowsEl.checked && mergeWindowsEl.checked,
+}));
 
-btnSortAllWindowsEl.addEventListener("click", () => previewSort(true));
+btnSortAllWindowsEl.addEventListener("click", () => previewSort(true, {
+  merge: mergeWindowsEl.checked,
+}));
 
 btnSortCancelEl.addEventListener("click", () => {
   hideSortPreview();
@@ -990,18 +1058,33 @@ btnSortConfirmEl.addEventListener("click", async () => {
 
   btnSortConfirmEl.disabled = true;
   try {
-    await captureUndoSnapshot(plans.flatMap((windowPlan) => windowPlan.tabs), "sort");
     let groupCount = 0;
-    for (const plan of plans) {
-      groupCount += (await applyGroupPlan(plan)).groupCount;
+
+    if (pendingMerge) {
+      const { windowId, sourceWindowCount } = pendingMerge;
+      // ウィンドウの統合は元に戻せないため、以前の Undo 履歴を破棄してから実行する。
+      await clearUndoRecord();
+      await mergeWindowsInto(windowId);
+      const mergedPlan = await buildGroupPlanForWindow(windowId, getActiveRules(), {
+        collapseMode: collapseModeEl.value,
+        managedRules: getManagedRules(),
+      });
+      groupCount = (await applyGroupPlan(mergedPlan)).groupCount;
+      showStatus(`${sourceWindowCount + 1} ウィンドウを1つに統合し、${groupCount} グループに整理しました`, "success");
+    } else {
+      await captureUndoSnapshot(plans.flatMap((windowPlan) => windowPlan.tabs), "sort");
+      for (const plan of plans) {
+        groupCount += (await applyGroupPlan(plan)).groupCount;
+      }
+
+      const summary = summarizeGroupPlans(plans);
+      if (summary.windowCount > 1) {
+        showStatus(`${summary.windowCount} ウィンドウを ${groupCount} グループに整理しました`, "success");
+      } else {
+        showStatus(`${groupCount} グループに整理しました`, "success");
+      }
     }
 
-    const summary = summarizeGroupPlans(plans);
-    if (summary.windowCount > 1) {
-      showStatus(`${summary.windowCount} ウィンドウを ${groupCount} グループに整理しました`, "success");
-    } else {
-      showStatus(`${groupCount} グループに整理しました`, "success");
-    }
     hideSortPreview();
     await updateTabCount();
   } catch (e) {

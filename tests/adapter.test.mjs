@@ -7,6 +7,8 @@ import { buildTabsSnapshot, UNDO_TTL_MS } from "../src/tab-organizer-undo.mjs";
 import {
   loadStandardRules,
   readUndoRecord,
+  mergeWindowsInto,
+  buildMergedWindowPlan,
   removeDuplicateTabs,
   resetStandardRulesCache,
   sortAllWindowsTabs,
@@ -247,6 +249,114 @@ describe("sortAllWindowsTabs", () => {
     expect(storage.set).toHaveBeenCalledTimes(1);
     expect(storage.data["undo:last"]).toMatchObject({ operation: "sort", windows: [1, 2] });
     expect(storage.data["undo:last"].tabs).toHaveLength(3);
+  });
+});
+
+describe("mergeWindowsInto", () => {
+  function setupChrome({ windows, tabsByWindow }) {
+    global.chrome = {
+      windows: {
+        get: jest.fn(async (windowId) => windows.find((window) => window.id === windowId)),
+        getAll: jest.fn(async () => windows),
+        remove: jest.fn(async () => {}),
+      },
+      tabs: {
+        query: jest.fn(async ({ windowId }) => tabsByWindow[windowId] ?? []),
+        move: jest.fn(async () => {}),
+      },
+    };
+  }
+
+  test("通常ウィンドウのタブを統合先へ移動し、元ウィンドウを閉じる", async () => {
+    setupChrome({
+      windows: [
+        { id: 1, type: "normal", incognito: false },
+        { id: 2, type: "normal", incognito: false },
+        { id: 3, type: "normal", incognito: true },
+      ],
+      tabsByWindow: {
+        2: [
+          { id: 20, index: 1 },
+          { id: 21, index: 0 },
+        ],
+        3: [{ id: 30, index: 0 }],
+      },
+    });
+
+    const result = await mergeWindowsInto(1);
+
+    expect(result).toEqual({ movedTabCount: 2, sourceWindowCount: 1 });
+    expect(chrome.tabs.move.mock.calls).toEqual([
+      [21, { windowId: 1, index: -1 }],
+      [20, { windowId: 1, index: -1 }],
+    ]);
+    expect(chrome.windows.remove).toHaveBeenCalledWith(2);
+    expect(chrome.windows.remove).not.toHaveBeenCalledWith(3);
+  });
+
+  test("ピン留めタブはピン留め領域の先頭へ逆順に移す", async () => {
+    setupChrome({
+      windows: [
+        { id: 1, type: "normal", incognito: false },
+        { id: 2, type: "normal", incognito: false },
+      ],
+      tabsByWindow: {
+        2: [
+          { id: 20, index: 0, pinned: true },
+          { id: 21, index: 1, pinned: false },
+          { id: 22, index: 2, pinned: true },
+        ],
+      },
+    });
+
+    await mergeWindowsInto(1);
+
+    expect(chrome.tabs.move.mock.calls).toEqual([
+      [22, { windowId: 1, index: 0 }],
+      [20, { windowId: 1, index: 0 }],
+      [21, { windowId: 1, index: -1 }],
+    ]);
+  });
+
+  test("統合先のウィンドウが無ければ何もしない", async () => {
+    setupChrome({
+      windows: [{ id: 1, type: "normal", incognito: false }],
+      tabsByWindow: {},
+    });
+
+    const result = await mergeWindowsInto(1);
+
+    expect(result).toEqual({ movedTabCount: 0, sourceWindowCount: 0 });
+    expect(chrome.tabs.move).not.toHaveBeenCalled();
+  });
+});
+
+describe("buildMergedWindowPlan", () => {
+  test("全ウィンドウのタブを統合先ウィンドウの計画としてまとめる", async () => {
+    const allTabs = [
+      { id: 1, windowId: 1, index: 0, url: "https://github.com/repo", groupId: -1 },
+      { id: 2, windowId: 2, index: 0, url: "https://company.atlassian.net/browse/X", groupId: 10 },
+      { id: 3, windowId: 3, index: 0, url: "https://example.com/", groupId: -1 },
+    ];
+    global.chrome = {
+      windows: {
+        get: jest.fn(async () => ({ id: 1, type: "normal", incognito: false })),
+        getAll: jest.fn(async () => [
+          { id: 1, type: "normal", incognito: false },
+          { id: 2, type: "normal", incognito: false },
+          { id: 3, type: "normal", incognito: true },
+        ]),
+      },
+      tabs: { query: jest.fn(async () => allTabs) },
+      tabGroups: { query: jest.fn(async () => []) },
+    };
+
+    const result = await buildMergedWindowPlan(1, STANDARD_RULES);
+
+    expect(result.sourceWindowCount).toBe(1);
+    expect(result.tabs.map((tab) => tab.id)).toEqual([1, 2]);
+    expect(result.tabs.every((tab) => tab.windowId === 1)).toBe(true);
+    expect(result.plan.groupCount).toBe(2);
   });
 });
 

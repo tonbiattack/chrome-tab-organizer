@@ -32,6 +32,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
   test("設定をバージョン付きのスナップショットにする", () => {
     const snapshot = createSettingsSnapshot({
       allWindows: true,
+      mergeWindows: true,
       collapseMode: "expanded",
       urlComparison: "exact",
       rulePriorityMode: "standard-first",
@@ -42,6 +43,7 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
     expect(snapshot).toEqual({
       version: 1,
       allWindows: true,
+      mergeWindows: true,
       collapseMode: "expanded",
       urlComparison: "exact",
       githubRepoGrouping: "service",
@@ -156,6 +158,13 @@ describe("parseSettingsFile", () => {
       "allWindows: 真偽値を指定してください",
       "collapseMode: expanded / collapsed / preserve のいずれかにしてください",
     ]);
+  });
+
+  test("mergeWindows を受け付ける", () => {
+    const result = parseSettingsFile(JSON.stringify({ mergeWindows: true }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.mergeWindows]).toBe(true);
   });
 
   test("GitHub のグループ化モードを受け付ける", () => {

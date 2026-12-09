@@ -9,6 +9,12 @@ const STANDARD_RULES = compileStandardRules(rawRules);
 
 describe("popup logic", () => {
   describe("resolvePopupSettings", () => {
+    test("mergeWindows は既定で false、保存値があれば復元する", () => {
+      const defaults = popupLogic.getDefaultSettings(STANDARD_RULES);
+      expect(defaults[popupLogic.STORAGE_KEYS.mergeWindows]).toBe(false);
+      expect(popupLogic.resolvePopupSettings({ mergeWindows: true }, STANDARD_RULES).mergeWindows).toBe(true);
+    });
+
     test("保存済み設定を復元し、不正な標準ルール名は除外する", () => {
       const settings = {
         allWindows: true,

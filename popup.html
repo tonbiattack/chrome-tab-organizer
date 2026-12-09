@@ -594,6 +594,12 @@
     .file-status.error {
       color: #b91c1c;
     }
+    .merge-note {
+      margin: -2px 2px 0;
+      font-size: 11px;
+      line-height: 1.4;
+      color: #6b7280;
+    }
   </style>
 </head>
 <body>
@@ -642,6 +648,12 @@
         </span>
       </span>
     </button>
+
+    <label class="scope-label" style="padding: 0 2px;" title="「すべてのウィンドウを整理」または全ウィンドウ対象の整理で、このポップアップのウィンドウにタブを統合します。">
+      <input type="checkbox" id="mergeWindows">
+      <span>整理後に1つのウィンドウにまとめる</span>
+    </label>
+    <p class="merge-note">このポップアップのウィンドウへ統合します。ウィンドウ統合は Undo できません。</p>
 
     <label class="scope-label" style="padding: 0 2px; justify-content: space-between;" title="アクティブタブを含むグループは、どの設定でも折りたたみません。">
       <span>整理後のグループ</span>

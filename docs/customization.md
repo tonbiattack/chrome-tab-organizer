@@ -159,7 +159,7 @@ popup では上記の色を横並びパレットで表示し、色見本を見�
 
 カスタムルールは JSON ファイルとしてエクスポートし、別の環境へインポートできます。対象はカスタムルールのみで、標準ルールの有効 / 無効状態は含みません。
 
-popup の `外部設定ファイル` を使うと、標準ルールの有効状態・カスタムルール・優先順位をまとめて JSON で管理できます。形式は [settings-schema.json](settings-schema.json)、例は [settings-example.json](settings-example.json) を参照してください。カスタムルールの配列順が優先順位になります。
+popup の `外部設定ファイル` を使うと、標準ルールの有効状態・カスタムルール・優先順位をまとめて JSON で管理できます。`allWindows` や `mergeWindows` などの popup 設定も同じファイルで管理できます。形式は [settings-schema.json](settings-schema.json)、例は [settings-example.json](settings-example.json) を参照してください。カスタムルールの配列順が優先順位になります。
 
 `グループをすべて解除` ボタンは、標準ルール名またはカスタムルール名と一致するタイトルのタブグループだけを解除します。`全ウィンドウを対象にする` が ON の場合は全ウィンドウが対象になります。
 

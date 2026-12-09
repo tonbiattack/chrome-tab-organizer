@@ -14,6 +14,10 @@
       "type": "boolean",
       "description": "全ウィンドウを対象にするか。"
     },
+    "mergeWindows": {
+      "type": "boolean",
+      "description": "「すべてのウィンドウを整理」の実行時に、全タブをポップアップのウィンドウへ統合してから整理するか。統合は Undo できません。"
+    },
     "collapseGroups": {
       "type": "boolean",
       "description": "旧フォーマット。整理後にグループを折りたたむか。collapseMode が無い場合だけ true を collapsed、false を expanded として読み替えます。新規ファイルでは collapseMode を使ってください。"

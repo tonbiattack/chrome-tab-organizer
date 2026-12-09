@@ -13,6 +13,7 @@ const COLLAPSE_MODES = ["expanded", "collapsed", "preserve"];
 const SETTINGS_FILE_KEYS = [
   "version",
   "allWindows",
+  "mergeWindows",
   "collapseMode",
   "collapseGroups",
   "urlComparison",
@@ -51,6 +52,7 @@ function validateStringArray(errors, path, value) {
  * 設定のスナップショットを外部設定ファイル形式に変換する。
  * @param {object} settings
  * @param {boolean} settings.allWindows
+ * @param {boolean} [settings.mergeWindows]
  * @param {string} settings.collapseMode
  * @param {string} settings.urlComparison
  * @param {string} [settings.githubRepoGrouping]
@@ -61,6 +63,7 @@ function validateStringArray(errors, path, value) {
  */
 function createSettingsSnapshot({
   allWindows,
+  mergeWindows,
   collapseMode,
   urlComparison,
   githubRepoGrouping,
@@ -73,6 +76,7 @@ function createSettingsSnapshot({
   return {
     version: SETTINGS_FILE_VERSION,
     allWindows: Boolean(allWindows),
+    mergeWindows: Boolean(mergeWindows),
     collapseMode: COLLAPSE_MODES.includes(collapseMode) ? collapseMode : "expanded",
     urlComparison: URL_COMPARISON_MODES.includes(urlComparison) ? urlComparison : "ignore-hash",
     githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(githubRepoGrouping) ? githubRepoGrouping : "service",
@@ -227,6 +231,14 @@ function parseSettingsFile(text, { groupRules = [] } = {}) {
       pushTypeError(errors, "allWindows", "真偽値");
     } else {
       settings[STORAGE_KEYS.allWindows] = raw.allWindows;
+    }
+  }
+
+  if (raw.mergeWindows !== undefined) {
+    if (typeof raw.mergeWindows !== "boolean") {
+      pushTypeError(errors, "mergeWindows", "真偽値");
+    } else {
+      settings[STORAGE_KEYS.mergeWindows] = raw.mergeWindows;
     }
   }
 
