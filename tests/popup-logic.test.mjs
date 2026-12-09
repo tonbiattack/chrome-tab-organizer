@@ -411,3 +411,20 @@ test("autoGrouping の既定値は false で、true を保持する", () => {
   expect(popupLogic.resolvePopupSettings({}, STANDARD_RULES).autoGrouping).toBe(false);
   expect(popupLogic.resolvePopupSettings({ autoGrouping: true }, STANDARD_RULES).autoGrouping).toBe(true);
 });
+
+test("自動解除の既定値と正規化", () => {
+  const defaults = popupLogic.getDefaultSettings(STANDARD_RULES);
+  expect(defaults.autoUngroup).toBe(false);
+  expect(defaults.autoUngroupMinutes).toBe(30);
+  expect(defaults.ungroupExcludedNames).toEqual([]);
+
+  const resolved = popupLogic.resolvePopupSettings({
+    autoUngroup: true,
+    autoUngroupMinutes: 0,
+    ungroupExcludedNames: [" 作業中 ", "Work", "work"],
+  }, STANDARD_RULES);
+
+  expect(resolved.autoUngroup).toBe(true);
+  expect(resolved.autoUngroupMinutes).toBe(1);
+  expect(resolved.ungroupExcludedNames).toEqual(["作業中", "Work"]);
+});

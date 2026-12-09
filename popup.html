@@ -436,6 +436,17 @@
       cursor: pointer;
     }
 
+    .scope-label input[type="text"],
+    .scope-label input[type="number"] {
+      border: 1px solid #c7d2fe;
+      border-radius: 6px;
+      background: #fff;
+      color: #3730a3;
+      font-size: 12px;
+      padding: 3px 6px;
+      min-width: 0;
+    }
+
     .sort-preview {
       border: 1px solid #c7d2fe;
       border-radius: 8px;
@@ -669,6 +680,21 @@
       <span>タブを開いたときに自動でグループ化</span>
     </label>
 
+    <label class="scope-label" style="padding: 0 2px;" title="拡張が作成したグループを、下の時間の経過後に自動で解除します（タブは閉じません）。">
+      <input type="checkbox" id="autoUngroup">
+      <span>指定時間後に自動でグループ解除</span>
+    </label>
+
+    <label class="scope-label" style="padding: 0 2px; justify-content: space-between;">
+      <span>自動解除までの時間</span>
+      <input type="number" id="autoUngroupMinutes" min="1" max="1440" step="1" style="width: 76px;">
+    </label>
+
+    <label class="scope-label" style="padding: 0 2px; flex-direction: column; align-items: stretch; gap: 4px;" title="ここに入力した名前のグループは、手動・自動の解除どちらでも残します。">
+      <span>解除しないグループ名（カンマ区切り）</span>
+      <input type="text" id="ungroupExcludedNames" placeholder="例: 作業中, 一時">
+    </label>
+
     <div class="sort-preview" id="sortPreview" hidden>
       <div class="sort-preview-title" id="sortPreviewTitle">整理のプレビュー</div>
       <div class="sort-preview-list" id="sortPreviewList"></div>
@@ -711,12 +737,13 @@
       <span class="btn-copy">
         <span class="btn-icon">🗑️</span>
         <span class="btn-text">
-          グループをすべて解除
-          <span class="btn-desc">拡張が管理するタブグループを解除する</span>
+          すべてのタブグループを解除
+          <span class="btn-desc">タブは閉じずにグループだけ解除（除外設定を除く）</span>
         </span>
       </span>
       <span class="shortcut-key" id="shortcutUngroupAll" hidden></span>
     </button>
+    <p class="merge-note">Chrome に「保存」したタブグループは拡張 API から削除できません。保存済みグループは Chrome のタブグループ画面から操作してください。</p>
 
     <button class="btn btn-ghost" id="btnUndo" type="button" hidden>
       <span class="btn-icon">↩️</span>

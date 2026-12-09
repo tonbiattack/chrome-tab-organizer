@@ -14,7 +14,7 @@ import {
   sortAllWindowsTabs,
   sortAndGroupTabs,
   undoLastOperation,
-  ungroupAllTabs,
+  ungroupAllGroups,
 } from "../src/tab-organizer.mjs";
 
 const rawRules = JSON.parse(readFileSync(resolve(process.cwd(), "src/group-rules.json"), "utf8"));
@@ -152,7 +152,7 @@ describe("sortAndGroupTabs", () => {
   });
 });
 
-describe("ungroupAllTabs", () => {
+describe("ungroupAllGroups", () => {
   beforeEach(() => {
     global.chrome = {
       windows: { WINDOW_ID_CURRENT: -2 },
@@ -174,8 +174,24 @@ describe("ungroupAllTabs", () => {
     };
   });
 
-  test("拡張が管理するグループだけを解除する", async () => {
-    const { ungroupedCount } = await ungroupAllTabs(false, STANDARD_RULES);
+  test("既定ではすべてのグループを解除する", async () => {
+    const { ungroupedCount } = await ungroupAllGroups(false);
+    expect(ungroupedCount).toBe(2);
+    expect(chrome.tabs.ungroup).toHaveBeenCalledWith([1, 2, 3]);
+  });
+
+  test("除外名に一致するグループは残す", async () => {
+    const { ungroupedCount } = await ungroupAllGroups(false, {
+      excludeNames: ["作業中"],
+    });
+    expect(ungroupedCount).toBe(1);
+    expect(chrome.tabs.ungroup).toHaveBeenCalledWith([1, 2]);
+  });
+
+  test("managedRules 指定時は拡張管理のグループだけ解除する", async () => {
+    const { ungroupedCount } = await ungroupAllGroups(false, {
+      managedRules: STANDARD_RULES,
+    });
     expect(ungroupedCount).toBe(1);
     expect(chrome.tabs.ungroup).toHaveBeenCalledWith([1, 2]);
   });
@@ -184,19 +200,21 @@ describe("ungroupAllTabs", () => {
     global.chrome.tabGroups.query = jest.fn(async () => [
       { id: 20, title: "作業中", windowId: 1 },
     ]);
-    const { ungroupedCount } = await ungroupAllTabs(false, STANDARD_RULES);
+    const { ungroupedCount } = await ungroupAllGroups(false, {
+      managedRules: STANDARD_RULES,
+    });
     expect(ungroupedCount).toBe(0);
     expect(chrome.tabs.ungroup).not.toHaveBeenCalled();
   });
 
   test("allWindows=true のとき全ウィンドウを対象にクエリする", async () => {
-    await ungroupAllTabs(true, STANDARD_RULES);
+    await ungroupAllGroups(true);
     expect(chrome.tabs.query).toHaveBeenCalledWith({});
     expect(chrome.tabGroups.query).toHaveBeenCalledWith({});
   });
 
   test("allWindows=false のとき現在のウィンドウのみクエリする", async () => {
-    await ungroupAllTabs(false, STANDARD_RULES);
+    await ungroupAllGroups(false);
     expect(chrome.tabs.query).toHaveBeenCalledWith({ currentWindow: true });
     expect(chrome.tabGroups.query).toHaveBeenCalledWith({ windowId: -2 });
   });

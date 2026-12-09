@@ -3,9 +3,13 @@ import {
   removeDuplicateTabs,
   sortAllWindowsTabs,
   sortAndGroupTabs,
-  ungroupAllTabs,
+  ungroupAllGroups,
 } from "./src/tab-organizer.mjs";
 import { createAutoGroupController } from "./src/auto-grouping.mjs";
+import {
+  AUTO_UNGROUP_ALARM_NAME,
+  normalizeAutoUngroupMinutes,
+} from "./src/auto-ungroup.mjs";
 import {
   buildActiveRules,
   buildManagedRules,
@@ -20,9 +24,20 @@ async function loadSettings(standardRules) {
   return resolvePopupSettings(settings, standardRules);
 }
 
+async function scheduleAutoUngroup(settings) {
+  if (!settings.autoUngroup) {
+    return;
+  }
+
+  await chrome.alarms.create(AUTO_UNGROUP_ALARM_NAME, {
+    delayInMinutes: normalizeAutoUngroupMinutes(settings.autoUngroupMinutes),
+  });
+}
+
 chrome.commands.onCommand.addListener(async (command) => {
   const standardRules = await loadStandardRules();
-  const { allWindows, collapseMode, enabledRuleNames, customRules, urlComparison, rulePriorityMode, githubRepoGrouping } = await loadSettings(standardRules);
+  const settings = await loadSettings(standardRules);
+  const { allWindows, collapseMode, enabledRuleNames, customRules, urlComparison, rulePriorityMode, githubRepoGrouping } = settings;
   const tabs = await chrome.tabs.query(allWindows ? {} : { currentWindow: true });
 
   if (command === "remove-duplicates") {
@@ -33,14 +48,18 @@ chrome.commands.onCommand.addListener(async (command) => {
   } else if (command === "group-by-domain") {
     const activeRules = buildActiveRules({ standardRules, customRules, enabledRuleNames, rulePriorityMode, githubRepoGrouping });
     const managedRules = buildManagedRules({ standardRules, customRules, githubRepoGrouping });
-    await sortAllWindowsTabs(tabs, activeRules, {
+    const result = await sortAllWindowsTabs(tabs, activeRules, {
       collapseMode,
       managedRules,
       recordUndo: true,
     });
+    if (result.groupCount > 0) {
+      await scheduleAutoUngroup(settings);
+    }
   } else if (command === "ungroup-all-managed") {
-    const managedRules = buildManagedRules({ standardRules, customRules, githubRepoGrouping });
-    await ungroupAllTabs(allWindows, managedRules);
+    await ungroupAllGroups(allWindows, {
+      excludeNames: settings.ungroupExcludedNames,
+    });
   }
 });
 
@@ -69,13 +88,54 @@ async function runAutoGroup(windowId) {
     githubRepoGrouping: settings.githubRepoGrouping,
   });
 
-  await sortAndGroupTabs(tabs, windowId, activeRules, {
+  const result = await sortAndGroupTabs(tabs, windowId, activeRules, {
     collapseMode: settings.collapseMode,
+    managedRules,
+  });
+  if (result.groupCount > 0) {
+    await scheduleAutoUngroup(settings);
+  }
+}
+
+const autoGroupController = createAutoGroupController({ run: runAutoGroup });
+
+async function runAutoUngroup() {
+  const standardRules = await loadStandardRules();
+  const settings = await loadSettings(standardRules);
+  if (!settings.autoUngroup) {
+    return;
+  }
+
+  const managedRules = buildManagedRules({
+    standardRules,
+    customRules: settings.customRules,
+    githubRepoGrouping: settings.githubRepoGrouping,
+  });
+  await ungroupAllGroups(true, {
+    excludeNames: settings.ungroupExcludedNames,
     managedRules,
   });
 }
 
-const autoGroupController = createAutoGroupController({ run: runAutoGroup });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === AUTO_UNGROUP_ALARM_NAME) {
+    void runAutoUngroup();
+  }
+});
+
+async function restoreAutoUngroupAlarm() {
+  const standardRules = await loadStandardRules();
+  const settings = await loadSettings(standardRules);
+  await scheduleAutoUngroup(settings);
+}
+
+chrome.runtime.onStartup.addListener(() => {
+  void restoreAutoUngroupAlarm();
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+  void restoreAutoUngroupAlarm();
+});
 
 chrome.tabs.onCreated.addListener((tab) => {
   if (typeof tab?.windowId === "number") {

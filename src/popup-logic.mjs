@@ -1,10 +1,18 @@
 import { insertGitHubRepositoryRule } from "./github-repository.mjs";
+import {
+  DEFAULT_AUTO_UNGROUP_MINUTES,
+  normalizeAutoUngroupMinutes,
+  normalizeExcludedNames,
+} from "./auto-ungroup.mjs";
 
 const STORAGE_KEYS = {
   allWindows: "allWindows",
   collapseMode: "collapseMode",
   collapseGroups: "collapseGroups",
   autoGrouping: "autoGrouping",
+  autoUngroup: "autoUngroup",
+  autoUngroupMinutes: "autoUngroupMinutes",
+  ungroupExcludedNames: "ungroupExcludedNames",
   mergeWindows: "mergeWindows",
   githubRepoGrouping: "githubRepoGrouping",
   urlComparison: "urlComparison",
@@ -31,6 +39,9 @@ function getDefaultSettings(groupRules) {
     [STORAGE_KEYS.allWindows]: false,
     [STORAGE_KEYS.collapseMode]: "expanded",
     [STORAGE_KEYS.autoGrouping]: false,
+    [STORAGE_KEYS.autoUngroup]: false,
+    [STORAGE_KEYS.autoUngroupMinutes]: DEFAULT_AUTO_UNGROUP_MINUTES,
+    [STORAGE_KEYS.ungroupExcludedNames]: [],
     [STORAGE_KEYS.mergeWindows]: false,
     [STORAGE_KEYS.githubRepoGrouping]: "service",
     [STORAGE_KEYS.urlComparison]: "ignore-hash",
@@ -68,6 +79,12 @@ function resolvePopupSettings(settings, groupRules) {
     allWindows: Boolean(settings[STORAGE_KEYS.allWindows]),
     collapseMode: resolveCollapseMode(settings),
     autoGrouping: Boolean(settings[STORAGE_KEYS.autoGrouping]),
+    autoUngroup: Boolean(settings[STORAGE_KEYS.autoUngroup]),
+    autoUngroupMinutes: normalizeAutoUngroupMinutes(
+      settings[STORAGE_KEYS.autoUngroupMinutes],
+      DEFAULT_AUTO_UNGROUP_MINUTES,
+    ),
+    ungroupExcludedNames: normalizeExcludedNames(settings[STORAGE_KEYS.ungroupExcludedNames]),
     mergeWindows: Boolean(settings[STORAGE_KEYS.mergeWindows]),
     githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(settings[STORAGE_KEYS.githubRepoGrouping])
       ? settings[STORAGE_KEYS.githubRepoGrouping]

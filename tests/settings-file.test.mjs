@@ -44,6 +44,10 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
       version: 1,
       allWindows: true,
       mergeWindows: true,
+      autoGrouping: false,
+      autoUngroup: false,
+      autoUngroupMinutes: 30,
+      ungroupExcludedNames: [],
       collapseMode: "expanded",
       urlComparison: "exact",
       githubRepoGrouping: "service",
@@ -115,6 +119,33 @@ describe("createSettingsSnapshot / serializeSettingsFile", () => {
     expect(result.settings[STORAGE_KEYS.customRules]).toEqual(CUSTOM_RULES);
     expect(result.settings[STORAGE_KEYS.enabledRules]).toEqual(["GitHub"]);
   });
+
+  test("自動解除の設定をスナップショットに含める", () => {
+    const snapshot = createSettingsSnapshot({
+      allWindows: false,
+      autoGrouping: true,
+      autoUngroup: true,
+      autoUngroupMinutes: "15",
+      ungroupExcludedNames: [" 作業中 ", "work", "work"],
+      collapseMode: "expanded",
+      urlComparison: "ignore-hash",
+      rulePriorityMode: "custom-first",
+      enabledRuleNames: [],
+      customRules: [],
+    });
+
+    expect(snapshot.autoGrouping).toBe(true);
+    expect(snapshot.autoUngroup).toBe(true);
+    expect(snapshot.autoUngroupMinutes).toBe(15);
+    expect(snapshot.ungroupExcludedNames).toEqual(["作業中", "work"]);
+
+    const result = parseSettingsFile(serializeSettingsFile(snapshot), { groupRules: GROUP_RULES });
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.autoGrouping]).toBe(true);
+    expect(result.settings[STORAGE_KEYS.autoUngroup]).toBe(true);
+    expect(result.settings[STORAGE_KEYS.autoUngroupMinutes]).toBe(15);
+    expect(result.settings[STORAGE_KEYS.ungroupExcludedNames]).toEqual(["作業中", "work"]);
+  });
 });
 
 describe("parseSettingsFile", () => {
@@ -179,6 +210,42 @@ describe("parseSettingsFile", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toContain("githubRepoGrouping");
+  });
+
+  test("自動解除の設定を受け付ける", () => {
+    const result = parseSettingsFile(
+      JSON.stringify({
+        autoGrouping: true,
+        autoUngroup: true,
+        autoUngroupMinutes: 45,
+        ungroupExcludedNames: ["作業中", " work "],
+      }),
+      { groupRules: GROUP_RULES },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.settings[STORAGE_KEYS.autoGrouping]).toBe(true);
+    expect(result.settings[STORAGE_KEYS.autoUngroup]).toBe(true);
+    expect(result.settings[STORAGE_KEYS.autoUngroupMinutes]).toBe(45);
+    expect(result.settings[STORAGE_KEYS.ungroupExcludedNames]).toEqual(["作業中", "work"]);
+  });
+
+  test("自動解除の範囲外の分数を拒否する", () => {
+    const result = parseSettingsFile(JSON.stringify({ autoUngroupMinutes: 0 }), { groupRules: GROUP_RULES });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("autoUngroupMinutes");
+  });
+
+  test("自動解除の不正な型を拒否する", () => {
+    const result = parseSettingsFile(
+      JSON.stringify({ autoUngroup: "yes", ungroupExcludedNames: "work" }),
+      { groupRules: GROUP_RULES },
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContain("autoUngroup: 真偽値を指定してください");
+    expect(result.errors.some((error) => error.startsWith("ungroupExcludedNames"))).toBe(true);
   });
 
   test("collapseMode を受け付ける", () => {

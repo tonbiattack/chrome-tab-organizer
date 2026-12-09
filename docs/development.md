@@ -62,7 +62,7 @@
 
 - planner の計画を Chrome API で実行するアダプタ
 - `loadStandardRules`: `src/group-rules.json` を読み込んで RegExp 付きルールにする（キャッシュあり）
-- `removeDuplicateTabs` / `sortAndGroupTabs` / `ungroupAllTabs`
+- `removeDuplicateTabs` / `sortAndGroupTabs` / `ungroupAllGroups`
 - `buildGroupPlanForWindow` / `applyGroupPlan`: 計画の作成と適用を分離（プレビュー用）
 - `sortAllWindowsTabs`: 複数ウィンドウをまとめて整理し、Undo スナップショットを 1 回だけ保存
 - `mergeWindowsInto` / `buildMergedWindowPlan`: 全ウィンドウを 1 つに統合してから整理するオプション用。ウィンドウ統合自体は Undo 対象外
@@ -86,7 +86,9 @@
 - Google ドキュメント URL から Doc ID 抽出
 - Jira 課題キー / Google Doc ID / URL パターンを複合条件として 1 ルールにまとめる
 - 整理後のグループの折りたたみ（`collapseMode` 設定: `expanded` / `collapsed` / `preserve`）
-- 拡張が管理するグループだけを解除する（`ungroupAllTabs`）
+- 開いているグループをまとめて解除する（`ungroupAllGroups`。`excludeNames` と `managedRules` で対象を絞れる）
+- 自動グループ解除の設定保存（`autoUngroup` / `autoUngroupMinutes` / `ungroupExcludedNames`）
+- 自動グループ解除のタイマー予約（`chrome.alarms`、グループ化が起きたときだけ）
 - 外部設定ファイルの選択・再読み込み・連携解除・書き出し（File System Access API + IndexedDB）
 - `タブを開いたときに自動でグループ化` の設定保存（`autoGrouping`、既定 false）
 
@@ -96,6 +98,9 @@
 - popup と同じ設定（`chrome.storage.local`）とアダプタを使う
 - `chrome.tabs.onCreated` / `onUpdated` を契機に、`autoGrouping` が有効なときだけ対象ウィンドウを自動で整理する
 - 自動実行は Undo を記録せず、重複削除もしない
+- 自動グループ化でグループを作ったとき、`autoUngroup` が有効なら `chrome.alarms` に解除タイマーを予約する
+- `chrome.alarms.onAlarm` で、期限が来た管理グループだけを解除する（タブは閉じない）
+- `chrome.runtime.onStartup` / `onInstalled` で、設定が ON ならタイマーを復元する
 
 ## テスト
 
@@ -159,8 +164,8 @@ npm run test:coverage
 - popup で `import` を使うファイルは `type="module"` で読み込む必要がある
 - `chrome://` と `chrome-extension://` は Chrome API 操作の対象外として扱っている
 - グループ化処理では、ルール名と一致するタイトルの既存グループだけを解除して再作成する。手動で作ったグループ（タイトルがルール名と一致しないもの）には触れない
-- `ungroupAllTabs` も同じ判定を使い、ルール名と一致するタイトルのグループだけを解除する
-- popup で `chrome.storage` を使うため、`manifest.json` に `storage` 権限が必要
+- `ungroupAllGroups` は既定ですべての開いているグループを解除し、`excludeNames` に一致するタイトルと、`managedRules` を渡した場合の非管理グループは残す
+- popup で `chrome.storage` を使うため、`manifest.json` に `storage` 権限が必要。自動解除のタイマーには `alarms` 権限が必要
 - ショートカット表示は `chrome.commands.getAll()` を使う。未割り当てなら `manifest.json` の既定キーを表示する
 - カスタム URL パターンは保存時と読込時の両方で正規表現として検証している
 - カスタムルールの import / export は JSON 形式で行い、対象はカスタムルールのみ。配列の順序を優先順位として扱う
@@ -189,6 +194,10 @@ npm run test:coverage
 - デバウンスは 1200ms、実行直後の抑制は 2500ms（`AUTO_GROUP_DEBOUNCE_MS` / `AUTO_GROUP_SUPPRESS_MS`）。自分のグループ操作で発生したイベントを拾わないための措置
 - 自動実行は対象ウィンドウだけを `sortAndGroupTabs` で整理し、Undo を記録しない。重複削除は自動では行わない
 - 自動グループ化はピン留めタブ・手動グループを変更しない（`planGrouping` の保護をそのまま利用する）
+- 自動グループ解除は `autoUngroup`（既定 false）が true のときだけ動く。`autoUngroupMinutes` は 1〜1440 分（既定 30）に丸め、`ungroupExcludedNames` は前後空白・大文字小文字を無視して完全一致で除外する
+- 解除タイマーは `chrome.alarms`（`tab-organizer-auto-ungroup`）を 1 本だけ使い、グループ化のたびに `delayInMinutes` で予約し直す。解除対象は `managedRules` に一致するグループだけで、タブは閉じない
+- `chrome.alarms` は拡張の更新やブラウザ再起動で消えることがあるため、`onStartup` / `onInstalled` で設定が ON なら予約し直す
+- Chrome に保存したタブグループは `chrome.tabGroups` の対象外で、拡張から削除できない。UI と README に制約を明記している
 - GitHub リポジトリ単位グループ化は `githubRepoGrouping`（`service` 既定 / `repository`）で切り替える。`repository` では `std:github-repository` を標準 `std:GitHub` の直前に挿入し、`matchRule` が URL から `owner/repo` を組み立てる
 - `std:github-repository` は `GitHub` より先に評価される。カスタムルールが先頭に来る設定（`custom-first`）でも、GitHub リポジトリルールは GitHub 標準ルールの直前の位置を保つ
 - `src/github-repository.mjs` は core からも popup-logic からも import される。core が popup-logic を import しているため、この定義を popup-logic に置くと循環参照になる。ルール定義を増やすときは同じ分離を守る
