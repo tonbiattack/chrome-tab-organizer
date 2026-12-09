@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4.svg)](manifest.json)
-[![Chrome](https://img.shields.io/badge/Chrome-89%2B-4285F4.svg?logo=googlechrome&logoColor=white)](#動作環境)
+[![Chrome](https://img.shields.io/badge/Chrome-102%2B-4285F4.svg?logo=googlechrome&logoColor=white)](#動作環境)
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES%20Modules-F7DF1E.svg?logo=javascript&logoColor=black)](package.json)
 
 > タブを、サービスごとに片づける。重複を消して、グループにまとめる Chrome 拡張。
@@ -45,7 +45,7 @@
 
 ## 動作環境
 
-- Google Chrome 89 以降（Manifest V3 / `chrome.tabGroups` API）
+- Google Chrome 102 以降（Manifest V3 / `chrome.tabGroups` / `chrome.storage.session`）
 - Windows / macOS / Linux
 - デベロッパーモードでの読み込みに対応（Chrome Web Store では未公開です）
 
