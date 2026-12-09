@@ -1,4 +1,9 @@
 import { compileCustomRule } from "./popup-logic.mjs";
+import {
+  GITHUB_REPOSITORY_RULE_ID,
+  createGitHubRepositoryRule,
+  insertGitHubRepositoryRule,
+} from "./github-repository.mjs";
 
 /**
  * Chrome のタブグループで利用できる色。
@@ -87,8 +92,6 @@ const GITHUB_RESERVED_OWNERS = new Set([
 const GITHUB_OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const GITHUB_REPOSITORY_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 const GITHUB_HOSTS = new Set(["github.com", "www.github.com"]);
-
-const GITHUB_REPOSITORY_RULE_ID = "std:github-repository";
 
 /**
  * URL が拡張の操作対象かどうか。
@@ -185,21 +188,6 @@ function compileStandardRules(rawRules) {
     source: "standard",
     dynamic: null,
   }));
-}
-
-/**
- * GitHub のリポジトリ単位グループ化に使う動的ルール。
- * @returns {{id: string, name: string, color: string, patterns: RegExp[], source: string, dynamic: string}}
- */
-function createGitHubRepositoryRule() {
-  return {
-    id: GITHUB_REPOSITORY_RULE_ID,
-    name: "GitHub リポジトリ",
-    color: "purple",
-    patterns: [],
-    source: "standard",
-    dynamic: "github-repository",
-  };
 }
 
 /**
@@ -395,20 +383,6 @@ function buildManagedRules({
   }
 
   return applyRuleOrder(rules, ruleOrder);
-}
-
-/**
- * GitHub リポジトリルールを標準 GitHub ルールの直前に差し込む。
- * @param {object[]} rules
- */
-function insertGitHubRepositoryRule(rules) {
-  const githubIndex = rules.findIndex((rule) => rule.id === "std:GitHub" || rule.name === "GitHub");
-  const repositoryRule = createGitHubRepositoryRule();
-  if (githubIndex === -1) {
-    rules.push(repositoryRule);
-  } else {
-    rules.splice(githubIndex, 0, repositoryRule);
-  }
 }
 
 /**

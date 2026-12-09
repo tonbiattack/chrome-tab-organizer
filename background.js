@@ -22,7 +22,7 @@ async function loadSettings(standardRules) {
 
 chrome.commands.onCommand.addListener(async (command) => {
   const standardRules = await loadStandardRules();
-  const { allWindows, collapseGroups, enabledRuleNames, customRules, urlComparison, rulePriorityMode } = await loadSettings(standardRules);
+  const { allWindows, collapseGroups, enabledRuleNames, customRules, urlComparison, rulePriorityMode, githubRepoGrouping } = await loadSettings(standardRules);
   const tabs = await chrome.tabs.query(allWindows ? {} : { currentWindow: true });
 
   if (command === "remove-duplicates") {
@@ -31,15 +31,15 @@ chrome.commands.onCommand.addListener(async (command) => {
       recordUndo: true,
     });
   } else if (command === "group-by-domain") {
-    const activeRules = buildActiveRules({ standardRules, customRules, enabledRuleNames, rulePriorityMode });
-    const managedRules = buildManagedRules({ standardRules, customRules });
+    const activeRules = buildActiveRules({ standardRules, customRules, enabledRuleNames, rulePriorityMode, githubRepoGrouping });
+    const managedRules = buildManagedRules({ standardRules, customRules, githubRepoGrouping });
     await sortAllWindowsTabs(tabs, activeRules, {
       collapseMode: collapseGroups ? "collapsed" : "expanded",
       managedRules,
       recordUndo: true,
     });
   } else if (command === "ungroup-all-managed") {
-    const managedRules = buildManagedRules({ standardRules, customRules });
+    const managedRules = buildManagedRules({ standardRules, customRules, githubRepoGrouping });
     await ungroupAllTabs(allWindows, managedRules);
   }
 });
@@ -61,10 +61,12 @@ async function runAutoGroup(windowId) {
     customRules: settings.customRules,
     enabledRuleNames: settings.enabledRuleNames,
     rulePriorityMode: settings.rulePriorityMode,
+    githubRepoGrouping: settings.githubRepoGrouping,
   });
   const managedRules = buildManagedRules({
     standardRules,
     customRules: settings.customRules,
+    githubRepoGrouping: settings.githubRepoGrouping,
   });
 
   await sortAndGroupTabs(tabs, windowId, activeRules, {

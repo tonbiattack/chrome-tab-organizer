@@ -20,6 +20,14 @@
 - 標準ルール / カスタムルールのコンパイルと優先順位付け（`compileStandardRules` / `buildActiveRules`。`rulePriorityMode` でカスタム優先 / 標準優先を切り替え）
 - URL とルールの照合（`matchRule`）と管理対象グループの判定（`isManagedGroupTitle`）
 - GitHub のリポジトリ判定（`parseGitHubRepository`）
+- `githubRepoGrouping: "repository"` のとき、標準 GitHub ルールの直前に動的ルール（`std:github-repository`）を差し込む
+
+### `src/github-repository.mjs`
+
+- `std:github-repository` ルールの定義と挿入処理
+- core と popup-logic の両方から使うため、依存を持たない（core → popup-logic の循環 import を避ける）
+- `createGitHubRepositoryRule` / `insertGitHubRepositoryRule`（配列をその場で変更する）
+- URL の解析・予約 owner の判定・色決めは core 側の `parseGitHubRepository` / `repositoryColor` が担当する
 
 ### `src/settings-file.mjs`
 
@@ -115,6 +123,7 @@ npm run test:coverage
 - ルール定義の整合性（名前の重複なし・Chrome 許可色のみ使用）
 - 外部設定ファイル（スナップショット、検証、正規化、不正 JSON の拒否）
 - 自動グループ化のイベント制御（デバウンス、ウィンドウ分離、再入防止、実行直後の抑制、無効 ID、失敗後の再開）
+- GitHub リポジトリ単位グループ化（挿入位置、owner/repo の解析、予約パス除外、同名別 owner、repository / service モード、カスタムルールとの優先関係）
 
 ## Chrome での確認手順
 
@@ -136,6 +145,8 @@ npm run test:coverage
 16. 不正な JSON（未知キー・壊れた正規表現）を選ぶとエラーが表示され、既存設定が変わらないことを確認する。`連携解除` 後に `再読み込み` が無効になることも確認する
 17. `タブを開いたときに自動でグループ化` を ON にし、ルール対象のタブを開いて約 1.2 秒後にグループ化されることを確認する。OFF では何も起きないこと、ピン留めタブと手動グループが動かないことも確認する
 18. 自動グループ化を ON にしたまま複数のタブを連続で開き、グループ操作がループしないこと（デバウンスと実行直後の抑制）を確認する
+19. `GitHub のグループ化` を `リポジトリ単位` にして GitHub の Issues / Pull requests / Actions を開き、`owner/repo` 名のグループにまとまることを確認する。`サービス単位` に戻すと `GitHub` 1 グループに戻ることも確認する
+20. 同じリポジトリ名を持つ別 owner のタブを開き、別グループになることを確認する。プロフィールや Explore などは `GitHub` グループのままであることも確認する
 
 ## 変更時の注意点
 
@@ -169,6 +180,10 @@ npm run test:coverage
 - デバウンスは 1200ms、実行直後の抑制は 2500ms（`AUTO_GROUP_DEBOUNCE_MS` / `AUTO_GROUP_SUPPRESS_MS`）。自分のグループ操作で発生したイベントを拾わないための措置
 - 自動実行は対象ウィンドウだけを `sortAndGroupTabs` で整理し、Undo を記録しない。重複削除は自動では行わない
 - 自動グループ化はピン留めタブ・手動グループを変更しない（`planGrouping` の保護をそのまま利用する）
+- GitHub リポジトリ単位グループ化は `githubRepoGrouping`（`service` 既定 / `repository`）で切り替える。`repository` では `std:github-repository` を標準 `std:GitHub` の直前に挿入し、`matchRule` が URL から `owner/repo` を組み立てる
+- `std:github-repository` は `GitHub` より先に評価される。カスタムルールが先頭に来る設定（`custom-first`）でも、GitHub リポジトリルールは GitHub 標準ルールの直前の位置を保つ
+- `src/github-repository.mjs` は core からも popup-logic からも import される。core が popup-logic を import しているため、この定義を popup-logic に置くと循環参照になる。ルール定義を増やすときは同じ分離を守る
+- `parseSettingsFile` の `githubRepoGrouping` は enum 検証し、`createSettingsSnapshot` は不正値を `service` に丸める
 
 ## 改善余地
 

@@ -1,7 +1,10 @@
+import { insertGitHubRepositoryRule } from "./github-repository.mjs";
+
 const STORAGE_KEYS = {
   allWindows: "allWindows",
   collapseGroups: "collapseGroups",
   autoGrouping: "autoGrouping",
+  githubRepoGrouping: "githubRepoGrouping",
   urlComparison: "urlComparison",
   rulePriorityMode: "rulePriorityMode",
   enabledRules: "enabledRules",
@@ -10,6 +13,7 @@ const STORAGE_KEYS = {
 
 const URL_COMPARISON_MODES = ["ignore-hash", "exact"];
 const RULE_PRIORITY_MODES = ["custom-first", "standard-first"];
+const GITHUB_REPO_GROUPING_MODES = ["service", "repository"];
 
 const ALLOWED_COLORS = ["blue", "cyan", "green", "grey", "orange", "pink", "purple", "red", "yellow"];
 const CUSTOM_RULES_EXPORT_VERSION = 1;
@@ -24,6 +28,7 @@ function getDefaultSettings(groupRules) {
     [STORAGE_KEYS.allWindows]: false,
     [STORAGE_KEYS.collapseGroups]: false,
     [STORAGE_KEYS.autoGrouping]: false,
+    [STORAGE_KEYS.githubRepoGrouping]: "service",
     [STORAGE_KEYS.urlComparison]: "ignore-hash",
     [STORAGE_KEYS.rulePriorityMode]: "custom-first",
     [STORAGE_KEYS.enabledRules]: groupRules.map((rule) => rule.name),
@@ -45,6 +50,9 @@ function resolvePopupSettings(settings, groupRules) {
     allWindows: Boolean(settings[STORAGE_KEYS.allWindows]),
     collapseGroups: Boolean(settings[STORAGE_KEYS.collapseGroups]),
     autoGrouping: Boolean(settings[STORAGE_KEYS.autoGrouping]),
+    githubRepoGrouping: GITHUB_REPO_GROUPING_MODES.includes(settings[STORAGE_KEYS.githubRepoGrouping])
+      ? settings[STORAGE_KEYS.githubRepoGrouping]
+      : "service",
     urlComparison: URL_COMPARISON_MODES.includes(settings[STORAGE_KEYS.urlComparison])
       ? settings[STORAGE_KEYS.urlComparison]
       : "ignore-hash",
@@ -104,20 +112,38 @@ function moveCustomRule(customRules, ruleId, offset) {
   return reorderCustomRules(customRules, fromIndex, fromIndex + offset);
 }
 
-function getActiveRules(groupRules, enabledRuleNames, customRules, rulePriorityMode = "custom-first") {
+function getActiveRules(
+  groupRules,
+  enabledRuleNames,
+  customRules,
+  rulePriorityMode = "custom-first",
+  githubRepoGrouping = "service",
+) {
   const customActiveRules = customRules.filter((rule) => rule.enabled).map(compileCustomRule);
   const standardActiveRules = groupRules.filter((rule) => enabledRuleNames.has(rule.name));
 
-  return rulePriorityMode === "standard-first"
+  const rules = rulePriorityMode === "standard-first"
     ? [...standardActiveRules, ...customActiveRules]
     : [...customActiveRules, ...standardActiveRules];
+
+  if (githubRepoGrouping === "repository") {
+    insertGitHubRepositoryRule(rules);
+  }
+
+  return rules;
 }
 
-function getManagedRules(groupRules, customRules) {
-  return [
+function getManagedRules(groupRules, customRules, githubRepoGrouping = "service") {
+  const rules = [
     ...customRules.map(compileCustomRule),
     ...groupRules,
   ];
+
+  if (githubRepoGrouping === "repository") {
+    insertGitHubRepositoryRule(rules);
+  }
+
+  return rules;
 }
 
 function escapeRegExp(value) {

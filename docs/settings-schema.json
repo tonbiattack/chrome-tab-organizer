@@ -22,6 +22,10 @@
       "enum": ["ignore-hash", "exact"],
       "description": "重複タブ判定で URL の # 以降を無視する（ignore-hash）か区別する（exact）か。"
     },
+    "githubRepoGrouping": {
+      "enum": ["service", "repository"],
+      "description": "GitHub をサービス単位（service）でまとめるか、owner/repo 単位（repository）でまとめるか。"
+    },
     "rulePriorityMode": {
       "enum": ["custom-first", "standard-first"],
       "description": "カスタムルールと標準ルールのどちらを優先するか。"
