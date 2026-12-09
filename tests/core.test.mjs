@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
+  buildActiveRules,
   compileStandardRules,
   isManagedGroupTitle,
   isSupportedUrl,
@@ -150,5 +151,33 @@ describe("標準ルール定義", () => {
     for (const rule of STANDARD_RULES) {
       expect(allowedColors.has(rule.color)).toBe(true);
     }
+  });
+});
+
+describe("buildActiveRules rule priority", () => {
+  const customRules = [
+    { id: "custom-1", name: "Custom", color: "red", enabled: true, patterns: ["custom.example"] },
+  ];
+
+  test("既定ではカスタムルールが標準ルールより先に並ぶ", () => {
+    const activeRules = buildActiveRules({
+      standardRules: STANDARD_RULES,
+      customRules,
+      enabledRuleNames: new Set(["GitHub"]),
+      rulePriorityMode: "custom-first",
+    });
+
+    expect(activeRules.map((rule) => rule.name)).toEqual(["Custom", "GitHub"]);
+  });
+
+  test("standard-first では標準ルールが先に並ぶ", () => {
+    const activeRules = buildActiveRules({
+      standardRules: STANDARD_RULES,
+      customRules,
+      enabledRuleNames: new Set(["GitHub"]),
+      rulePriorityMode: "standard-first",
+    });
+
+    expect(activeRules.map((rule) => rule.name)).toEqual(["GitHub", "Custom"]);
   });
 });

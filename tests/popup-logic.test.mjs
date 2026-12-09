@@ -314,3 +314,64 @@ describe("popup logic", () => {
     });
   });
 });
+
+describe("rule priority", () => {
+  const rules = [
+    { id: "a", name: "A", color: "red", enabled: true, patterns: ["a.example"] },
+    { id: "b", name: "B", color: "blue", enabled: true, patterns: ["b.example"] },
+    { id: "c", name: "C", color: "green", enabled: true, patterns: ["c.example"] },
+  ];
+
+  test("reorderCustomRules は指定位置へ移動した新しい配列を返す", () => {
+    const reordered = popupLogic.reorderCustomRules(rules, 0, 2);
+    expect(reordered.map((rule) => rule.id)).toEqual(["b", "c", "a"]);
+    expect(rules.map((rule) => rule.id)).toEqual(["a", "b", "c"]);
+  });
+
+  test("reorderCustomRules は範囲外なら元の配列をそのまま返す", () => {
+    expect(popupLogic.reorderCustomRules(rules, -1, 1)).toBe(rules);
+    expect(popupLogic.reorderCustomRules(rules, 0, 3)).toBe(rules);
+  });
+
+  test("moveCustomRule は上下 1 つだけ動かし、端では変化しない", () => {
+    expect(popupLogic.moveCustomRule(rules, "a", 1).map((rule) => rule.id)).toEqual(["b", "a", "c"]);
+    expect(popupLogic.moveCustomRule(rules, "a", -1)).toBe(rules);
+    expect(popupLogic.moveCustomRule(rules, "missing", 1)).toBe(rules);
+  });
+
+  test("getActiveRules は既定でカスタムルールを標準ルールより先に返す", () => {
+    const enabledRuleNames = new Set(["GitHub"]);
+    const activeRules = popupLogic.getActiveRules(STANDARD_RULES, enabledRuleNames, rules);
+
+    expect(activeRules[0].name).toBe("A");
+    expect(activeRules.map((rule) => rule.name)).toEqual(["A", "B", "C", "GitHub"]);
+  });
+
+  test("getActiveRules は standard-first で標準ルールを先に返す", () => {
+    const enabledRuleNames = new Set(["GitHub"]);
+    const activeRules = popupLogic.getActiveRules(STANDARD_RULES, enabledRuleNames, rules, "standard-first");
+
+    expect(activeRules[0].name).toBe("GitHub");
+    expect(activeRules.map((rule) => rule.name)).toEqual(["GitHub", "A", "B", "C"]);
+  });
+
+  test("優先順位は同じ入力に対して決定的", () => {
+    const enabledRuleNames = new Set(["GitHub"]);
+    const first = popupLogic.getActiveRules(STANDARD_RULES, enabledRuleNames, rules);
+    const second = popupLogic.getActiveRules(STANDARD_RULES, enabledRuleNames, rules);
+    expect(first.map((rule) => rule.name)).toEqual(second.map((rule) => rule.name));
+  });
+
+  test("JSON 入出力はルールの並び順を保つ", () => {
+    const json = popupLogic.serializeCustomRules(rules);
+    const imported = popupLogic.parseImportedCustomRules(json);
+    expect(imported.map((rule) => rule.id)).toEqual(["a", "b", "c"]);
+  });
+
+  test("rulePriorityMode は既定 custom-first、不正値は custom-first に戻す", () => {
+    expect(popupLogic.getDefaultSettings(STANDARD_RULES).rulePriorityMode).toBe("custom-first");
+    expect(popupLogic.resolvePopupSettings({}, STANDARD_RULES).rulePriorityMode).toBe("custom-first");
+    expect(popupLogic.resolvePopupSettings({ rulePriorityMode: "standard-first" }, STANDARD_RULES).rulePriorityMode).toBe("standard-first");
+    expect(popupLogic.resolvePopupSettings({ rulePriorityMode: "bad" }, STANDARD_RULES).rulePriorityMode).toBe("custom-first");
+  });
+});
