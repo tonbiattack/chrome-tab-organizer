@@ -47,6 +47,7 @@ const shortcutUngroupAllEl = document.getElementById("shortcutUngroupAll");
 const ruleListEl = document.getElementById("ruleList");
 const allWindowsEl = document.getElementById("allWindows");
 const collapseGroupsEl = document.getElementById("collapseGroups");
+const autoGroupingEl = document.getElementById("autoGrouping");
 const urlComparisonEl = document.getElementById("urlComparison");
 const rulePriorityModeEl = document.getElementById("rulePriorityMode");
 const sortPreviewEl = document.getElementById("sortPreview");
@@ -153,6 +154,7 @@ async function loadSettings() {
   const resolvedSettings = resolvePopupSettings(settings, STANDARD_RULES);
   allWindowsEl.checked = resolvedSettings.allWindows;
   collapseGroupsEl.checked = resolvedSettings.collapseGroups;
+  autoGroupingEl.checked = resolvedSettings.autoGrouping;
   urlComparisonEl.value = resolvedSettings.urlComparison;
   rulePriorityModeEl.value = resolvedSettings.rulePriorityMode;
   enabledRuleNames = resolvedSettings.enabledRuleNames;
@@ -169,6 +171,12 @@ async function saveCollapseGroupsSetting() {
   const storage = getStorageArea();
   if (!storage) return;
   await storage.set({ [STORAGE_KEYS.collapseGroups]: collapseGroupsEl.checked });
+}
+
+async function saveAutoGroupingSetting() {
+  const storage = getStorageArea();
+  if (!storage) return;
+  await storage.set({ [STORAGE_KEYS.autoGrouping]: autoGroupingEl.checked });
 }
 
 async function saveUrlComparisonSetting() {
@@ -713,6 +721,8 @@ allWindowsEl.addEventListener("change", async () => {
 });
 
 collapseGroupsEl.addEventListener("change", saveCollapseGroupsSetting);
+
+autoGroupingEl.addEventListener("change", saveAutoGroupingSetting);
 
 urlComparisonEl.addEventListener("change", saveUrlComparisonSetting);
 

@@ -375,3 +375,9 @@ describe("rule priority", () => {
     expect(popupLogic.resolvePopupSettings({ rulePriorityMode: "bad" }, STANDARD_RULES).rulePriorityMode).toBe("custom-first");
   });
 });
+
+test("autoGrouping の既定値は false で、true を保持する", () => {
+  expect(popupLogic.getDefaultSettings(STANDARD_RULES).autoGrouping).toBe(false);
+  expect(popupLogic.resolvePopupSettings({}, STANDARD_RULES).autoGrouping).toBe(false);
+  expect(popupLogic.resolvePopupSettings({ autoGrouping: true }, STANDARD_RULES).autoGrouping).toBe(true);
+});
