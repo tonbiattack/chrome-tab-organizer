@@ -7,6 +7,7 @@
 
 - 重複タブを削除する（ピン留め・アクティブタブは保護）
 - サービスごとにタブを並び替えてグループ化する
+- 開いているすべてのウィンドウをまとめて整理する
 - 整理の実行前にグループ名・色・タブ数・移動件数をプレビューする
 - popup からショートカットキーを確認する
 - `全ウィンドウ対象` やルール有効状態を保存する
@@ -38,12 +39,13 @@
 
 ### 2. ドメインごとに整理
 
-- 現在のウィンドウ内の通常タブを対象にします
+- 現在のウィンドウ内の通常タブを対象にします。`すべてのウィンドウを整理` を使うと、開いている全ウィンドウをまとめて整理できます（`全ウィンドウを対象にする` の状態に関係なく実行）
 - ルールに一致したサービスごとにタブをまとめます
 - 既存のタブグループがある場合は、ルール名と一致するグループだけを解除して再構成します
 - 手動で作ったグループは、タイトルがルール名と一致しない限り維持されます
 - ルールに一致しないタブは末尾に残します
 - `ドメインごとに整理` を押すと、実行内容（グループ名・色・タブ数・移動件数）のプレビューが表示されます
+- `すべてのウィンドウを整理` は、`全ウィンドウを対象にする` が OFF でも全ウィンドウを対象にプレビューを作ります
 - `整理を実行` を押したときだけ実際に並び替え・グループ化します。`キャンセル` で変更しません
 - `整理後のグループ` で `展開する` / `折りたたむ` / `既存の状態を維持` を選べます
 - `既存の状態を維持` は、同じ名前の既存グループが折りたたまれていれば折りたたんだまま、展開されていれば展開したままにします
@@ -157,12 +159,28 @@ Google ドキュメントの使い方の例:
 | Slack | `app.slack.com` | 黄 |
 | Notion | `notion.so` | グレー |
 | Gemini | `gemini.google.com` | シアン |
-| Google | `google.com`, `docs.google.com`, `drive.google.com` | 緑 |
 | ChatGPT | `chatgpt.com`, `chat.openai.com` | シアン |
+| Claude | `claude.ai` | オレンジ |
+| Perplexity | `perplexity.ai` | シアン |
+| DeepSeek | `chat.deepseek.com`, `deepseek.com` | 青 |
+| Muse | `muse.ai` | 紫 |
+| Google | `docs.google.com`, `drive.google.com` | 緑 |
+| Gmail | `mail.google.com` | 赤 |
+| Calendar | `calendar.google.com` | オレンジ |
+| Google Maps | `maps.google.com`, `google.com/maps` | 緑 |
+| YouTube | `youtube.com`, `youtu.be` | 赤 |
+| Amazon | `amazon.co.jp`, `amazon.com`, `amzn.to` | オレンジ |
+| Spotify | `open.spotify.com` | 緑 |
+| Netflix | `netflix.com` | 赤 |
+| Discord | `discord.com` | 紫 |
+| Figma | `figma.com` | ピンク |
+| X | `x.com`, `twitter.com` | グレー |
+| Cloudflare | `dash.cloudflare.com`, `cloudflare.com` | オレンジ |
 | Qiita | `qiita.com` | 緑 |
 | Zenn | `zenn.dev` | 青 |
-| Amazon | `amazon.co.jp`, `amazon.com`, `amzn.to` | オレンジ |
-| YouTube | `youtube.com`, `youtu.be` | 赤 |
+| note | `note.com` | グレー |
+| Hatena | `hatena.ne.jp`, `hatenablog.com` | 青 |
+| Stack Overflow | `stackoverflow.com` | オレンジ |
 
 ルールの追加・変更方法は [docs/customization.md](docs/customization.md) にまとめています。
 

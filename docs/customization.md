@@ -90,12 +90,28 @@ URL パターンは正規表現をカンマ区切りまたは改行区切りで�
 | Slack | `app.slack.com` | yellow |
 | Notion | `notion.so` | grey |
 | Gemini | `gemini.google.com` | cyan |
-| Google | `google.com`, `docs.google.com`, `drive.google.com` | green |
 | ChatGPT | `chatgpt.com`, `chat.openai.com` | cyan |
+| Claude | `claude.ai` | orange |
+| Perplexity | `perplexity.ai` | cyan |
+| DeepSeek | `chat.deepseek.com`, `deepseek.com` | blue |
+| Muse | `muse.ai` | purple |
+| Google | `docs.google.com`, `drive.google.com` | green |
+| Gmail | `mail.google.com` | red |
+| Calendar | `calendar.google.com` | orange |
+| Google Maps | `maps.google.com`, `google.com/maps` | green |
+| YouTube | `youtube.com`, `youtu.be` | red |
+| Amazon | `amazon.co.jp`, `amazon.com`, `amzn.to` | orange |
+| Spotify | `open.spotify.com` | green |
+| Netflix | `netflix.com` | red |
+| Discord | `discord.com` | purple |
+| Figma | `figma.com` | pink |
+| X | `x.com`, `twitter.com` | grey |
+| Cloudflare | `dash.cloudflare.com`, `cloudflare.com` | orange |
 | Qiita | `qiita.com` | green |
 | Zenn | `zenn.dev` | blue |
-| Amazon | `amazon.co.jp`, `amazon.com`, `amzn.to` | orange |
-| YouTube | `youtube.com`, `youtu.be` | red |
+| note | `note.com` | grey |
+| Hatena | `hatena.ne.jp`, `hatenablog.com` | blue |
+| Stack Overflow | `stackoverflow.com` | orange |
 
 ## 色の候補
 

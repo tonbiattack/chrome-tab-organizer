@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Tab Organizer</title>
   <style>
+    [hidden] {
+      display: none !important;
+    }
     * {
       box-sizing: border-box;
       margin: 0;
@@ -630,6 +633,16 @@
       <span class="shortcut-key" id="shortcutGroupByDomain" hidden></span>
     </button>
 
+    <button class="btn btn-secondary" id="btnSortAllWindows">
+      <span class="btn-copy">
+        <span class="btn-icon">🗂️</span>
+        <span class="btn-text">
+          すべてのウィンドウを整理
+          <span class="btn-desc">開いている全ウィンドウをまとめて整理</span>
+        </span>
+      </span>
+    </button>
+
     <label class="scope-label" style="padding: 0 2px; justify-content: space-between;" title="アクティブタブを含むグループは、どの設定でも折りたたみません。">
       <span>整理後のグループ</span>
       <select id="collapseMode">
@@ -645,7 +658,7 @@
     </label>
 
     <div class="sort-preview" id="sortPreview" hidden>
-      <div class="sort-preview-title">整理のプレビュー</div>
+      <div class="sort-preview-title" id="sortPreviewTitle">整理のプレビュー</div>
       <div class="sort-preview-list" id="sortPreviewList"></div>
       <div class="sort-preview-summary" id="sortPreviewSummary"></div>
       <div class="sort-preview-actions">
